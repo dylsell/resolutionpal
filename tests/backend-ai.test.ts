@@ -38,15 +38,20 @@ afterEach(() => { stores.splice(0).forEach((db) => db.close()); vi.unstubAllEnvs
 describe('adaptive interview', () => {
   const opening = { question: 'What would you like to make room for?', answer: 'Learning something' };
   const focus = { question: 'What would you like to learn?', answer: 'A new language' };
+  const writtenFocus = {
+    ...focus,
+    answer: 'I want to order coffee in German before my trip, especially asking which pastries are available and whether they contain nuts.',
+    source: 'written' as const,
+  };
   const next = { question: 'Where are you starting with a new language?', options: ['Brand new', 'I know a few phrases', 'I want to pick it back up'] };
 
-  it('sends the ordered transcript and the latest choice for one new question', async () => {
+  it('sends the full written answer in the ordered transcript and as the latest answer', async () => {
     mock.create.mockResolvedValueOnce(success(next));
-    const answers = [opening, focus];
+    const answers = [opening, writtenFocus];
     await expect(makeNextQuestion(answers, store())).resolves.toEqual(next);
     expect(mock.create).toHaveBeenCalledTimes(1);
     const request = mock.create.mock.calls[0][0];
-    expect(JSON.parse(request.input)).toEqual({ answers, latestChoice: focus.answer });
+    expect(JSON.parse(request.input)).toEqual({ answers, latestChoice: writtenFocus.answer });
     expect(request.text.format.name).toBe('next_question');
     expect(request.store).toBe(false);
   });
@@ -70,17 +75,17 @@ describe('adaptive interview', () => {
     expect(mock.create.mock.calls[1][0].instructions).toContain('last response was cut off');
   });
 
-  it('plans from the complete quiz transcript and validates its chosen time budget', async () => {
+  it('plans from the complete quiz transcript with written answers intact and validates its chosen time budget', async () => {
     const answers = [
       opening,
-      focus,
+      writtenFocus,
       { question: next.question, answer: next.options[0] },
       { question: 'What would you like to be able to do?', answer: 'Have a short conversation' },
       { question: 'What makes regular practice difficult?', answer: 'Unpredictable evenings' },
-      { question: 'What would fit a changing schedule?', answer: 'Short practice whenever I have a gap' },
+      { question: 'What would fit a changing schedule?', answer: 'I can practice while I wait for the kettle to boil.', source: 'written' as const },
       { question: 'What practice would you look forward to?', answer: 'Listen to dialogue and repeat it aloud' },
       { question: 'When do you usually have a gap?', answer: 'On my lunch break' },
-      { question: 'What counts as progress?', answer: 'Introduce myself without notes' },
+      { question: 'What counts as progress?', answer: 'I can order a latte and ask about almonds without notes.', source: 'written' as const },
       { question: 'What would still fit on a busy day?', answer: 'Say one line out loud' },
     ];
     const quiz = { answers, minutesPerWeek: 20, startDate: '2026-11-19' };

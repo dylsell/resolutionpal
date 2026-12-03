@@ -30,6 +30,7 @@ export type AdaptiveTurn = {
   question: string;
   options: string[];
   answer?: string;
+  source?: 'written';
 };
 
 export type AdaptiveJourney = {

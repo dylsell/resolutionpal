@@ -51,6 +51,43 @@ describe('input and generated plan contracts', () => {
     expect(planRequestSchema.safeParse({ ...commitment, answers: turns.slice(0, 6) }).success).toBe(true);
   });
 
+  it('accepts optional sentences at questions two, six, and nine in both requests', () => {
+    const requestId = 'e2bcdaf0-a8a5-492a-96aa-b89585db814f';
+    const turns = Array.from({ length: 10 }, (_, index) => ({
+      question: `Question ${index + 1}?`,
+      answer: `Choice ${index + 1}`,
+    }));
+    const written = { source: 'written' };
+    const answers = turns.map((turn, index) => {
+      if (index === 1) return { ...turn, ...written, answer: 'I want to read a chapter before dinner.' };
+      if (index === 5) return { ...turn, ...written, answer: 'Tea' };
+      if (index === 8) return { ...turn, ...written, answer: 'x'.repeat(240) };
+      return turn;
+    });
+
+    expect(nextQuestionRequestSchema.parse({ answers: answers.slice(0, 9), requestId }).answers).toEqual(answers.slice(0, 9));
+    expect(planRequestSchema.parse({
+      answers, minutesPerWeek: 30, startDate: '2026-12-03', requestId,
+    })).toMatchObject({ answers });
+  });
+
+  it.each([
+    { index: 0, answer: 'Read in the evening.' },
+    { index: 1, answer: '  ok  ' },
+    { index: 5, answer: 'x'.repeat(241) },
+    { index: 8, answer: 'After dinner.\nBefore bed.' },
+  ])('rejects a misplaced or invalid written answer at index $index', ({ index, answer }) => {
+    const requestId = 'e2bcdaf0-a8a5-492a-96aa-b89585db814f';
+    const answers = Array.from({ length: 10 }, (_, i) => ({
+      question: `Question ${i + 1}?`,
+      ...(i === index ? { answer, source: 'written' } : { answer: 'Evenings' }),
+    }));
+    expect(nextQuestionRequestSchema.safeParse({ answers: answers.slice(0, 9), requestId }).success).toBe(false);
+    expect(planRequestSchema.safeParse({
+      answers, minutesPerWeek: 30, startDate: '2026-12-03', requestId,
+    }).success).toBe(false);
+  });
+
   it('rejects time overcommitment and invalid milestone order', () => {
     expect(validatePlan(plan, 30)).toEqual(plan);
     expect(() => validatePlan(plan, 29)).toThrow('First week exceeds');

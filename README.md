@@ -1,6 +1,6 @@
 # Resolution Pal
 
-Turn one meaningful resolution into a realistic first week and a 90-day path. A 12-question multiple-choice quiz adapts to each answer and turns your choices into an actionable plan. No typing or account is required.
+Turn one meaningful resolution into a realistic first week and a 90-day path. A 12-question quiz adapts as you go. Tap an answer at every step or add a short sentence at three points to give Pal more context. No account is required.
 
 The 2026 rebuild is live at [resolutionpal.com](https://resolutionpal.com). It uses Next.js, TypeScript, React, Tailwind, and the OpenAI Responses API. Production deploys from `rebuild-2026` to a dedicated Render Node service. The original Flask implementation remains in Git history, and its replaced service is suspended.
 
@@ -35,7 +35,7 @@ npm run start -- --port 3007
 
 | Route | Purpose |
 | --- | --- |
-| `POST /api/question` | Use the quiz choices so far to generate the next multiple-choice question. |
+| `POST /api/question` | Use the quiz answers so far to generate the next multiple-choice question. |
 | `POST /api/followups` | Support the previous interview for clients still open during deployment. |
 | `POST /api/plan` | Validate completed answers and return a structured plan. |
 | `POST /api/events` | Record an allowlisted aggregate event without goal text. |

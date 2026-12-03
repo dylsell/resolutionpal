@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH } from './quiz';
+import {
+  allowsWrittenAnswer, isSingleLineAnswer, LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH,
+  WRITTEN_ANSWER_LIMIT, WRITTEN_ANSWER_MIN_LENGTH,
+} from './quiz';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
@@ -19,9 +22,23 @@ export const followupQuestionSchema = z.object({
 export const followupOutputSchema = z.object({ questions: z.array(followupQuestionSchema).length(2) }).strict();
 export const followupRequestSchema = z.object({ intake: intakeSchema, requestId: z.uuid() }).strict();
 
-const quizAnswerSchema = z.object({ question: text(180), answer: text(100) }).strict();
+const quizAnswerSchema = z.union([
+  z.object({ question: text(180), answer: text(100) }).strict(),
+  z.object({
+    question: text(180),
+    answer: z.string().trim().min(WRITTEN_ANSWER_MIN_LENGTH).max(WRITTEN_ANSWER_LIMIT)
+      .refine(isSingleLineAnswer, 'Keep your answer on one line.'),
+    source: z.literal('written'),
+  }).strict(),
+]);
+export type QuizAnswer = z.infer<typeof quizAnswerSchema>;
+
+function validAnswerModes(answers: QuizAnswer[]) {
+  return answers.every((turn, index) => !('source' in turn) || allowsWrittenAnswer(index));
+}
 export const nextQuestionRequestSchema = z.object({
-  answers: z.array(quizAnswerSchema).min(1).max(QUIZ_CONVERSATION_LENGTH - 1),
+  answers: z.array(quizAnswerSchema).min(1).max(QUIZ_CONVERSATION_LENGTH - 1)
+    .refine(validAnswerModes, 'This question uses a listed choice.'),
   requestId: z.uuid(),
 }).strict();
 export const QUIZ_OPTION_LIMIT = 72;
@@ -41,13 +58,12 @@ const quizPlanRequestSchema = z.object({
   answers: z.array(quizAnswerSchema).min(LEGACY_QUIZ_CONVERSATION_LENGTH).max(QUIZ_CONVERSATION_LENGTH).refine(
     (answers) => answers.length === QUIZ_CONVERSATION_LENGTH || answers.length === LEGACY_QUIZ_CONVERSATION_LENGTH,
     'Finish the quiz before making a plan.',
-  ),
+  ).refine(validAnswerModes, 'This question uses a listed choice.'),
   minutesPerWeek: intakeSchema.shape.minutesPerWeek,
   startDate: date,
   requestId: z.uuid(),
 }).strict();
 export const planRequestSchema = z.union([quizPlanRequestSchema, legacyPlanRequestSchema]);
-export type QuizAnswer = z.infer<typeof quizAnswerSchema>;
 export type QuizPlanInput = Omit<z.infer<typeof quizPlanRequestSchema>, 'requestId'>;
 
 export const planSchema = z.object({

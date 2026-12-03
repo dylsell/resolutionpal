@@ -89,4 +89,46 @@ describe('adaptive quiz drafts', () => {
 
     expect(readJourney()?.adaptive).toEqual(draft.adaptive);
   });
+
+  it('restores a written response while its next question is still pending', async () => {
+    const { newJourney, readJourney } = await import('../lib/journey');
+    const turns = answeredTurns(9);
+    const answer = 'I only have the school pickup window, and I wait in my car for twenty minutes before the doors open.';
+    const draft = {
+      ...newJourney(),
+      adaptive: {
+        step: 8,
+        turns: [...turns.slice(0, 8), { ...turns[8], answer, source: 'written' }],
+        minutesPerWeek: null,
+        startDate: null,
+      },
+    };
+    vi.stubGlobal('window', { localStorage: { getItem: () => JSON.stringify(draft) } });
+
+    expect(readJourney()?.adaptive).toEqual(draft.adaptive);
+  });
+
+  it.each([
+    { index: 0, answer: 'Too early for writing', source: 'written' },
+    { index: 1, answer: 'Extra text without a source marker', source: undefined },
+    { index: 1, answer: 'One line\nAnother line', source: 'written' },
+    { index: 1, answer: ' '.repeat(4), source: 'written' },
+  ])('keeps the finished plan even if edited quiz storage has an invalid written response ($index, $answer)', async ({ index, answer, source }) => {
+    const { newJourney, readJourney } = await import('../lib/journey');
+    const turns = answeredTurns(2);
+    const draft = {
+      ...newJourney(),
+      plan,
+      adaptive: {
+        step: 1,
+        turns: turns.map((turn, i) => i === index ? { ...turn, answer, source } : turn),
+        minutesPerWeek: null,
+        startDate: null,
+      },
+    };
+    vi.stubGlobal('window', { localStorage: { getItem: () => JSON.stringify(draft) } });
+
+    expect(readJourney()?.adaptive).toBeUndefined();
+    expect(readJourney()?.plan).toEqual(plan);
+  });
 });

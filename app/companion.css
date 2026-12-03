@@ -239,6 +239,34 @@
     to { opacity: 1; }
   }
   .quiz-retry { margin-top: 18px; }
+  .quiz-written-answer {
+    margin-top: 20px;
+    padding: 15px 0 0;
+    border-top: 1px solid var(--line);
+  }
+  .quiz-written-answer label {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .quiz-written-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+  .quiz-written-controls input {
+    flex: 1 1 200px;
+    min-width: 0;
+    min-height: 46px;
+    padding: 10px 13px;
+    border: 1px solid #b8aabb;
+    border-radius: 13px;
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 16px;
+  }
+  .quiz-written-controls input:focus-visible { outline: 2px solid var(--lilac-dark); outline-offset: 2px; }
+  .quiz-written-controls .button { min-height: 46px; padding: 10px 13px; }
+  .quiz-written-controls .button:disabled { opacity: .55; cursor: default; }
+  .quiz-written-answer p { margin-top: 7px; color: var(--muted); font-size: 12px; line-height: 1.45; }
   .quiz-summary {
     margin: 24px 0;
     padding: 18px 20px;
@@ -282,6 +310,7 @@
     padding: 12px 0;
   }
   .quiz-review .review-item p { color: var(--muted); }
+  .quiz-review .review-item > div { min-width: 0; overflow-wrap: anywhere; }
   .quiz-review .review-item strong { font-size: 15px; }
   .quiz-review .review-item .text-button {
     min-height: 44px;

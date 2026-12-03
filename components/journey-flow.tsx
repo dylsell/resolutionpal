@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { postApi, RequestError, track } from '@/lib/client';
 import { addDays, formatDate, localDate, nextJanuaryFirst } from '@/lib/dates';
 import { useJourney } from '@/lib/journey';
-import { QUIZ_CONVERSATION_LENGTH, QUIZ_QUESTION_COUNT } from '@/lib/quiz';
+import { allowsWrittenAnswer, isSingleLineAnswer, QUIZ_CONVERSATION_LENGTH, QUIZ_QUESTION_COUNT, WRITTEN_ANSWER_LIMIT, WRITTEN_ANSWER_MIN_LENGTH } from '@/lib/quiz';
 import type { AdaptiveJourney, AdaptiveTurn, ResolutionPlan } from '@/lib/types';
 import { Header } from './header';
 import { Arrow, Check, Heart } from './icons';
@@ -54,7 +54,7 @@ function startChoices(savedDate: string | null) {
 }
 
 function toAnswers(turns: AdaptiveTurn[]) {
-  return turns.flatMap(({ question, answer }) => answer ? [{ question, answer }] : []);
+  return turns.flatMap(({ question, answer, source }) => answer ? [{ question, answer, ...(source && { source }) }] : []);
 }
 
 export default function JourneyFlow() {
@@ -130,9 +130,9 @@ export default function JourneyFlow() {
     heading.current?.focus();
   }
 
-  function chooseAnswer(answer: string) {
+  function chooseAnswer(answer: string, source?: AdaptiveTurn['source']) {
     if (controller.current || !currentQuestion || step >= QUIZ_CONVERSATION_LENGTH) return;
-    const sameAnswer = currentQuestion.answer === answer;
+    const sameAnswer = currentQuestion.answer === answer && currentQuestion.source === source;
     if (step === 0 && !currentQuestion.answer) track('start');
     setError('');
 
@@ -141,7 +141,8 @@ export default function JourneyFlow() {
       return;
     }
 
-    const branch = [...turns.slice(0, step), { ...currentQuestion, answer }];
+    const { question, options } = currentQuestion;
+    const branch = [...turns.slice(0, step), { question, options, answer, ...(source && { source }) }];
     const next = { ...quiz, turns: branch };
     if (step === QUIZ_CONVERSATION_LENGTH - 1) {
       saveQuiz({ ...next, step: step + 1 });
@@ -156,13 +157,13 @@ export default function JourneyFlow() {
         signal,
       );
       if (signal.aborted) return;
-      const question = result.question;
-      if (!question || typeof question.question !== 'string' || !Array.isArray(question.options)
-        || question.options.length < 3 || question.options.length > 4
-        || !question.options.every((option) => typeof option === 'string' && option.trim())) {
+      const nextQuestion = result.question;
+      if (!nextQuestion || typeof nextQuestion.question !== 'string' || !Array.isArray(nextQuestion.options)
+        || nextQuestion.options.length < 3 || nextQuestion.options.length > 4
+        || !nextQuestion.options.every((option) => typeof option === 'string' && option.trim())) {
         throw new RequestError('Pal couldn’t read the next question. Try that choice again.', 'INVALID_RESPONSE');
       }
-      saveQuiz({ ...next, step: step + 1, turns: [...branch, question] });
+      saveQuiz({ ...next, step: step + 1, turns: [...branch, nextQuestion] });
     });
   }
 
@@ -290,7 +291,7 @@ export default function JourneyFlow() {
                   {currentQuestion.options.map((option) => (
                     <Choice
                       key={option}
-                      chosen={currentQuestion.answer === option}
+                      chosen={currentQuestion.source !== 'written' && currentQuestion.answer === option}
                       locked={busy === 'question'}
                       onClick={() => chooseAnswer(option)}
                     >
@@ -298,7 +299,16 @@ export default function JourneyFlow() {
                     </Choice>
                   ))}
                 </div>
-                {pendingAnswer && !busy && (
+                {allowsWrittenAnswer(step) && (
+                  <WrittenAnswer
+                    key={step}
+                    initialAnswer={currentQuestion.source === 'written' ? currentQuestion.answer : undefined}
+                    locked={busy === 'question'}
+                    retry={Boolean(error && pendingAnswer && currentQuestion.source === 'written')}
+                    onSubmit={(answer) => chooseAnswer(answer, 'written')}
+                  />
+                )}
+                {pendingAnswer && !busy && currentQuestion.source !== 'written' && (
                   <button type="button" className="button button-outline quiz-retry" onClick={() => chooseAnswer(pendingAnswer)}>
                     {error ? 'Try again' : 'Continue with my answer'} <Arrow size={17} />
                   </button>
@@ -325,7 +335,7 @@ export default function JourneyFlow() {
             )}
             {step === QUIZ_QUESTION_COUNT && (
               <>
-                <p className="form-description">Pal will turn your choices into a plan for your first week and the next 90 days.</p>
+                <p className="form-description">Pal will turn your answers into a plan for your first week and the next 90 days.</p>
                 <div className="quiz-summary">
                   <strong>{turns[1].answer}</strong>
                   <p>{minutesPerWeek} minutes a week · Starting {formatDate(startDate!, true)}</p>
@@ -361,6 +371,45 @@ export default function JourneyFlow() {
       </section>
     </main>
   </>;
+}
+
+function WrittenAnswer({ initialAnswer = '', locked, retry, onSubmit }: {
+  initialAnswer?: string;
+  locked: boolean;
+  retry: boolean;
+  onSubmit: (answer: string) => void;
+}) {
+  const [text, setText] = useState(initialAnswer);
+  const answer = text.trim();
+  const canSubmit = !locked && isSingleLineAnswer(answer)
+    && answer.length >= WRITTEN_ANSWER_MIN_LENGTH && answer.length <= WRITTEN_ANSWER_LIMIT;
+
+  return (
+    <form className="quiz-written-answer" onSubmit={(event) => {
+      event.preventDefault();
+      if (canSubmit) onSubmit(answer);
+    }}>
+      <label id="quiz-written-label" htmlFor="quiz-written-answer">Or answer in one sentence</label>
+      <div className="quiz-written-controls">
+        <input
+          id="quiz-written-answer"
+          type="text"
+          autoComplete="off"
+          enterKeyHint="go"
+          maxLength={WRITTEN_ANSWER_LIMIT}
+          aria-labelledby="quiz-written-label quiz-question"
+          aria-describedby="quiz-written-hint"
+          value={text}
+          readOnly={locked}
+          onChange={(event) => setText(event.target.value.replace(/[\r\n\u2028\u2029]+/gu, ' '))}
+        />
+        <button type="submit" className="button button-outline" disabled={!canSubmit}>
+          {retry && answer === initialAnswer ? 'Try again' : 'Use my answer'} <Arrow size={17} />
+        </button>
+      </div>
+      <p id="quiz-written-hint">Up to {WRITTEN_ANSWER_LIMIT} characters. Leave out names, addresses, and other private details.</p>
+    </form>
+  );
 }
 
 function Choice({ children, chosen, detail, locked, onClick }: {

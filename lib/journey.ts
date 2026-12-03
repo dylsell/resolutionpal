@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { localDate } from './dates';
-import { LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH } from './quiz';
+import { allowsWrittenAnswer, isSingleLineAnswer, LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH, WRITTEN_ANSWER_LIMIT, WRITTEN_ANSWER_MIN_LENGTH } from './quiz';
 import type { AdaptiveJourney, SavedJourney } from './types';
 
 const STORAGE_KEY = 'resolutionpal.journey.v1';
@@ -39,8 +39,15 @@ function validAdaptive(value: unknown, conversationLength: number): value is Ada
     if (!turn || typeof turn.question !== 'string' || !turn.question.trim()) return false;
     if (!Array.isArray(turn.options) || turn.options.length < 2 || turn.options.length > 12) return false;
     if (!turn.options.every(option => typeof option === 'string' && option.trim())) return false;
-    if (turn.answer === undefined) return index >= step && index === turns.length - 1;
-    return turn.options.includes(turn.answer);
+    if (turn.answer === undefined) return turn.source === undefined && index >= step && index === turns.length - 1;
+    if (turn.source === 'written') {
+      return allowsWrittenAnswer(index)
+        && typeof turn.answer === 'string'
+        && turn.answer.trim().length >= WRITTEN_ANSWER_MIN_LENGTH
+        && turn.answer.length <= WRITTEN_ANSWER_LIMIT
+        && isSingleLineAnswer(turn.answer);
+    }
+    return turn.source === undefined && turn.options.includes(turn.answer);
   });
 }
 
