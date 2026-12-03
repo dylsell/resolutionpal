@@ -52,12 +52,22 @@ describe('adaptive interview', () => {
   });
 
   it.each([
-    { ...next, question: 'WHAT WOULD YOU LIKE TO LEARN!' },
+    { ...next, question: 'WHAT WOULD YOU LIKE TO LEARN?' },
     { ...next, options: ['Brand new', 'BRAND NEW!', 'Picking it back up'] },
   ])('rejects unusable questions or duplicate choices', async (invalid) => {
     mock.create.mockResolvedValueOnce(success(invalid));
     await expect(makeNextQuestion([opening, focus], store())).rejects.toMatchObject({ code: 'AI_UNAVAILABLE' });
     expect(mock.create).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { ...next, question: 'Which language would you' },
+    { ...next, options: [next.options[0], next.options[1], 'One heavier piece of equipment, like adjustable dumbbells or a kettlebel'] },
+  ])('repairs a possibly cut-off question or answer before returning it', async (invalid) => {
+    mock.create.mockResolvedValueOnce(success(invalid)).mockResolvedValueOnce(success(next));
+    await expect(makeNextQuestion([opening, focus], store())).resolves.toEqual(next);
+    expect(mock.create).toHaveBeenCalledTimes(2);
+    expect(mock.create.mock.calls[1][0].instructions).toContain('last response was cut off');
   });
 
   it('plans from the complete quiz transcript and validates its chosen time budget', async () => {

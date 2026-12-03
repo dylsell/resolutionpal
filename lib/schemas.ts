@@ -23,9 +23,10 @@ export const nextQuestionRequestSchema = z.object({
   answers: z.array(quizAnswerSchema).min(1).max(5),
   requestId: z.uuid(),
 }).strict();
+export const QUIZ_OPTION_LIMIT = 72;
 export const nextQuestionOutputSchema = z.object({
   question: text(150),
-  options: z.array(text(72)).min(3).max(4),
+  options: z.array(text(QUIZ_OPTION_LIMIT)).min(3).max(4),
 }).strict();
 
 const legacyPlanRequestSchema = z.object({

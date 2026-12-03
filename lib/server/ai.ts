@@ -2,7 +2,7 @@ import OpenAI from 'openai';
 import { zodTextFormat } from 'openai/helpers/zod';
 import { z } from 'zod';
 import type { FollowupQuestion, Intake, PlanInput } from '../types';
-import { followupOutputSchema, nextQuestionOutputSchema, planSchema, validatePlan, type QuizAnswer, type QuizPlanInput } from '../schemas';
+import { followupOutputSchema, nextQuestionOutputSchema, planSchema, QUIZ_OPTION_LIMIT, validatePlan, type QuizAnswer, type QuizPlanInput } from '../schemas';
 import { ServiceError } from './errors';
 import type { QuotaStore, RequestKind } from './store';
 
@@ -16,7 +16,7 @@ const safety = `You are Resolution Pal, a warm, practical goal-planning assistan
 const followupInstructions = `${safety}\nAsk exactly two useful personalized follow-up questions that add information beyond the intake. Use IDs q1 and q2 in that order. Give each question 2-4 short suggested answers, while allowing the person to write their own answer. Questions should help make the goal fit this person's time, starting point and obstacle. Do not ask for identifying information.`;
 const nextQuestionInstructions = `${safety}
 Ask one multiple-choice question. Read the whole transcript and let the latest choice shape what you ask and which options make sense. Ask for a new detail only if different answers would change a concrete action in the plan. If the latest choice settles one issue, move on to the next practical issue and keep that choice in mind. Do not rephrase a question the user already answered.
-Use one plain question and 3 or 4 short, distinct choices someone can tap. Each choice should convey one clear preference or situation. Do not combine choices that would lead to different actions, such as access to a gym or a park. Prefer specific realities, tastes or actions to labels like "More time", "A simple routine", or "Other". Include a realistic constrained or undecided choice when relevant. When the user is unsure, offer a way to explore through the next choices. Never ask for a name, address, city, ZIP code, or identifying details. You can ask about general surroundings, resources and access. The app asks for weekly minutes and a start date at the end.`;
+Use one short, plain question ending with a question mark. Aim for 100 characters or fewer. Put every answer alternative in the choices, never in the question. Give 3 or 4 short, distinct choices someone can tap. Keep each choice under 60 characters and finish every phrase. Each choice should convey one clear preference or situation. Do not combine choices that would lead to different actions, such as access to a gym or a park. Prefer specific realities, tastes or actions to labels like "More time", "A simple routine", or "Other". Include a realistic constrained or undecided choice when relevant. When the user is unsure, offer a way to explore through the next choices. Never ask for a name, address, city, ZIP code, or identifying details. You can ask about general surroundings, resources and access. The app asks for weekly minutes and a start date at the end.`;
 const focusInstructions = `Offer distinct, concrete directions within the broad area. If the area combines interests, include options from across the area. If the user is undecided, offer accessible goals from different areas.
 For movement, this question is about the activity or outcome they want. Offer choices like taking more walks, building strength, or improving mobility. Save questions about location and access until after they pick an activity.
 For reading or learning, make reading for pleasure a distinct choice alongside options such as exploring a topic or practicing a skill.`;
@@ -52,6 +52,8 @@ function validationFailure(error: unknown) {
     'Routine exceeds time budget': 'weekly_budget',
     'Invalid question order': 'question_order',
     'Repeated question': 'repeated_question',
+    'Incomplete question': 'incomplete_question',
+    'Possibly truncated answer option': 'truncated_option',
     'Duplicate answer options': 'duplicate_options',
     'Incomplete model output': 'incomplete',
     'Model output token limit': 'output_limit',
@@ -66,7 +68,7 @@ async function generate<T>(options: {
   kind: RequestKind; instructions: string; input: unknown; schema: z.ZodType<T>; formatName: string;
   maxTokens: number; timeoutMs: number; attempts: number; store: QuotaStore;
   validate: (value: T) => T;
-  retryFeedback?: (category: string | undefined) => string;
+  retryFeedback?: (category: string | undefined) => string | null;
 }): Promise<T> {
   if (!process.env.OPENAI_API_KEY) throw new ServiceError('AI_UNAVAILABLE', 'Plan generation is not available yet. Your answers are saved in this browser. Please try again later.');
   const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 0, timeout: options.timeoutMs });
@@ -130,7 +132,9 @@ async function generate<T>(options: {
       // Stop fast on rate limiting rather than immediately submitting another billable attempt.
       if (providerError?.status && [400, 401, 403, 404, 422, 429].includes(providerError.status)) break;
       if (attempt + 1 >= options.attempts) break;
-      retryFeedback = options.retryFeedback?.(validation) ?? '';
+      const feedback = options.retryFeedback?.(validation);
+      if (feedback === null) break;
+      retryFeedback = feedback ?? '';
     }
   }
   throw new ServiceError('AI_UNAVAILABLE', 'Your plan could not be completed this time. Your answers are saved in this browser. Please try again.');
@@ -179,16 +183,27 @@ ${topicGuide}`;
       formatName: 'next_question',
       maxTokens: 320,
       timeoutMs: 12_000,
-      attempts: 1,
+      attempts: 2,
       store,
       validate: (question) => {
         const normalized = normalizeChoice(question.question);
         if (!normalized || answers.some((answer) => normalizeChoice(answer.question) === normalized)) {
           throw new Error('Repeated question');
         }
+        if (!question.question.endsWith('?')) throw new Error('Incomplete question');
+        // The model can hit the schema limit mid-word. Leave a margin for complete choices.
+        if (question.options.some(option => option.length === QUIZ_OPTION_LIMIT)) {
+          throw new Error('Possibly truncated answer option');
+        }
         const choices = question.options.map(normalizeChoice);
         if (choices.includes('') || new Set(choices).size !== choices.length) throw new Error('Duplicate answer options');
         return question;
+      },
+      retryFeedback: (category) => {
+        if (category === 'incomplete_question' || category === 'truncated_option') {
+          return '\nThe last response was cut off. Return one complete short question ending in ? and complete answer choices under 60 characters each.';
+        }
+        return null;
       },
     });
   } catch (error) {
