@@ -8,7 +8,7 @@ import { addDays, formatDate } from '@/lib/dates';
 import { planAsText } from '@/lib/export';
 import { track } from '@/lib/client';
 import { Header, Footer } from './header';
-import { Arrow, Check, Clock, Heart, Leaf, Spark } from './icons';
+import { Arrow, Clock, Heart, Leaf, Spark } from './icons';
 
 export default function PlanResult() {
   const { journey, clear, storageWarning } = useJourney();
@@ -44,10 +44,42 @@ export default function PlanResult() {
     <header className="result-heading"><Image loading="eager" className="result-pal no-print" src="/pal.png" alt="Your Pal, with a plan just for you" width={110} height={110} /><div className="eyebrow"><Spark size={18} /> A LITTLE INTENTION, A REAL WAY FORWARD</div><h1>{plan.title}</h1><p>{plan.resolution}</p><div className="plan-meta"><span><Clock size={17} />{intake.minutesPerWeek} minutes a week</span><span><span aria-hidden="true">↗</span> Starting {formatDate(intake.startDate)}</span></div><div className="result-actions no-print"><button className="button button-primary" type="button" onClick={copyPlan}><CopyIcon />Copy my plan</button><button className="button button-outline" type="button" onClick={printPlan}><PrintIcon />Print / save PDF</button></div><p className="print-brand">Made with Resolution Pal · resolutionpal.com</p></header>
     <div className="result-status no-print" role="status" aria-live="polite">{status}</div>
     {manualCopy && <div className="manual-copy no-print"><label htmlFor="manual-copy">Select and copy</label><textarea id="manual-copy" value={manualCopy} readOnly rows={6} onFocus={e => e.target.select()} /><button className="text-button" type="button" onClick={() => setManualCopy('')}>Close</button></div>}
+    <section className="first-week-section" aria-labelledby="first-week-title">
+      <div className="result-section-heading">
+        <h2 id="first-week-title">Your first week</h2>
+        <span className="section-date">{formatDate(intake.startDate, true)} – {formatDate(addDays(intake.startDate, 6), true)}</span>
+      </div>
+      <div className="first-week-grid">
+        {plan.firstWeek.map((action, i) => (
+          <article key={`${action.title}-${i}`} className="action-card">
+            <div className="action-card-top">
+              <span className="action-number">{i + 1}</span>
+              <span className="time-badge"><Clock size={13} />{action.minutes} min</span>
+            </div>
+            <h3>{action.title}</h3>
+            <p>{action.detail}</p>
+          </article>
+        ))}
+      </div>
+    </section>
     <div className="meaning-grid"><section className="meaning-card"><span className="eyebrow"><Heart size={17} /> YOUR REASON TO COME BACK</span><h2>Why this matters.</h2><p>{plan.why}</p></section><section className="meaning-card meaning-success"><span className="eyebrow"><Spark size={17} /> SOMETHING TO WORK TOWARD</span><h2>Your version of progress.</h2><p>{plan.successMeasure}</p></section></div>
-    <section className="first-week-section"><div className="result-section-heading"><div><span className="eyebrow">01 / SMALL ENOUGH TO START</span><h2>Your first week.</h2></div><span className="section-date">{formatDate(intake.startDate, true)} – {formatDate(addDays(intake.startDate, 6), true)}</span></div><div className="first-week-grid">{plan.firstWeek.map((action, i) => <article key={`${action.title}-${i}`} className="action-card"><div className="action-card-top"><span className="action-number">0{i + 1}</span><span className="time-badge"><Clock size={13} />{action.minutes} min</span></div><h3>{action.title}</h3><p>{action.detail}</p><span className="action-small-check"><Check size={15} /> A little step forward</span></article>)}</div></section>
-    <section className="rhythm-section"><div className="rhythm-main"><span className="eyebrow">02 / A LITTLE CONSISTENCY</span><h2>Find your rhythm.</h2><p className="section-intro">A repeatable routine you can make your own.</p><div className="routine-list">{plan.weeklyRoutine.map((routine, i) => <article key={`${routine.action}-${i}`}><span className="routine-symbol"><Leaf size={20} /></span><div><h3>{routine.action}</h3><p>{routine.frequency}</p></div><span className="routine-time">{routine.minutesPerWeek}<small>min / week</small></span></article>)}</div></div><aside className="kindness-card"><Heart size={26} /><span className="eyebrow">FOR THE WEEKS LIFE HAPPENS</span><h3>Smaller still counts.</h3><p>{plan.minimumVersion}</p><div className="kindness-rule" /><strong>When something gets in the way</strong><p>{plan.obstaclePlan}</p><span className="handwritten">You’re allowed to begin again.</span></aside></section>
-    <section className="milestones-section"><div className="result-section-heading"><div><span className="eyebrow">03 / LOOK A LITTLE FURTHER</span><h2>Your next 90 days.</h2></div><p>Direction, with room to adjust.</p></div><div className="milestone-grid">{plan.milestones.map((milestone, i) => <article className="milestone-card" key={milestone.day}><div className="milestone-marker"><span>{i === 2 ? <Spark size={21} /> : <Leaf size={20} />}</span><div className="milestone-line" /></div><span className="eyebrow">DAY {milestone.day} · {formatDate(addDays(intake.startDate, milestone.day), true)}</span><h3>{milestone.title}</h3><p>{milestone.detail}</p></article>)}</div></section>
+    <section className="rhythm-section"><div className="rhythm-main"><h2>Your weekly rhythm</h2><div className="routine-list">{plan.weeklyRoutine.map((routine, i) => <article key={`${routine.action}-${i}`}><span className="routine-symbol"><Leaf size={20} /></span><div><h3>{routine.action}</h3><p>{routine.frequency}</p></div><span className="routine-time">{routine.minutesPerWeek}<small>min / week</small></span></article>)}</div></div><aside className="kindness-card"><Heart size={26} /><h3>Your busy-week version</h3><p>{plan.minimumVersion}</p><div className="kindness-rule" /><strong>How to get back on track</strong><p>{plan.obstaclePlan}</p><span className="handwritten">You’re allowed to begin again.</span></aside></section>
+    <section className="milestones-section"><div className="result-section-heading"><div><h2>Your first 90 days</h2></div></div><div className="milestone-grid">{plan.milestones.map((milestone, i) => <article className="milestone-card" key={milestone.day}><div className="milestone-marker"><span>{i === 2 ? <Spark size={21} /> : <Leaf size={20} />}</span><div className="milestone-line" /></div><span className="eyebrow">DAY {milestone.day} · {formatDate(addDays(intake.startDate, milestone.day), true)}</span><h3>{milestone.title}</h3><p>{milestone.detail}</p></article>)}</div></section>
+    {plan.maintenance && (
+      <section className="meaning-card maintenance-card" aria-labelledby="maintenance-title">
+        <h2 id="maintenance-title">After day 90</h2>
+        <dl>
+          <div>
+            <dt>When to check in</dt>
+            <dd>{plan.maintenance.checkIn}</dd>
+          </div>
+          <div>
+            <dt>What to do next</dt>
+            <dd>{plan.maintenance.adjust}</dd>
+          </div>
+        </dl>
+      </section>
+    )}
     <section className="reflection-section"><span className="eyebrow">A QUESTION TO KEEP CLOSE</span><h2>“{plan.reflection.replace(/^['“]|['”]$/g, '')}”</h2><p>Come back to this when you’re ready to check in with yourself.</p></section>
     <section className="encouragement"><Image src="/pal.png" width={86} height={86} alt="Pal, your little planning companion" /><div><span className="eyebrow">A LITTLE NOTE FROM YOUR PAL</span><p>{plan.encouragement}</p></div></section>
     <div className="result-footer-actions no-print"><div><h2>Keep your next step close.</h2><p>Copy it into your notes, print it for your desk, or come back here.</p></div><div><button className="button button-primary" type="button" onClick={copyPlan}><CopyIcon />Copy my plan</button><button className="button button-outline" type="button" onClick={printPlan}><PrintIcon />Print / save PDF</button></div></div>

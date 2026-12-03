@@ -27,7 +27,7 @@ import { QuotaStore } from '../lib/server/store';
 
 const intake = { goal: 'PRIVATE_GOAL', motivation: 'PRIVATE_MOTIVATION', success: 'Finish three books', baseline: 'Rarely read', obstacle: 'Phone distraction', minutesPerWeek: 30, startDate: '2026-11-01' };
 const input = { intake, followups: [{ id: 'q1', question: 'When?', answer: 'Morning' }, { id: 'q2', question: 'What helps?', answer: 'A reminder' }] };
-const plan = { title: 'A page at a time', resolution: 'Read a little every week', why: 'Make room to learn', successMeasure: 'Three books in 90 days', firstWeek: [{ title: 'Choose', detail: 'Choose one book', minutes: 5 }, { title: 'Prepare', detail: 'Set it next to your chair', minutes: 5 }, { title: 'Begin', detail: 'Read a chapter', minutes: 20 }], weeklyRoutine: [{ action: 'Read', frequency: 'Three times a week', minutesPerWeek: 30 }], minimumVersion: 'Read one page', obstaclePlan: 'If the phone distracts me, put it away', milestones: [{ day: 30, title: 'One book', detail: 'Reflect on your progress' }, { day: 60, title: 'Two books', detail: 'Choose what interests you' }, { day: 90, title: 'Three books', detail: 'Celebrate your progress' }], reflection: 'What made reading easier?', encouragement: 'A little time counts' };
+const plan = { title: 'A page at a time', resolution: 'Read a little every week', why: 'Make room to learn', successMeasure: 'Three books in 90 days', firstWeek: [{ title: 'Choose', detail: 'Choose one book', minutes: 5 }, { title: 'Prepare', detail: 'Set it next to your chair', minutes: 5 }, { title: 'Begin', detail: 'Read a chapter', minutes: 20 }], weeklyRoutine: [{ action: 'Read', frequency: 'Three times a week', minutesPerWeek: 30 }], minimumVersion: 'Read one page', obstaclePlan: 'If the phone distracts me, put it away', milestones: [{ day: 30, title: 'One book', detail: 'Reflect on your progress' }, { day: 60, title: 'Two books', detail: 'Choose what interests you' }, { day: 90, title: 'Three books', detail: 'Celebrate your progress' }], maintenance: { checkIn: 'At the start of each month, count the weeks I read.', adjust: 'Keep the current pace if it fits, or try one short session per week.' }, reflection: 'What made reading easier?', encouragement: 'A little time counts' };
 const success = (value: unknown) => ({ status: 'completed', output_text: JSON.stringify(value), usage: { input_tokens: 100, output_tokens: 100 } });
 const stores: QuotaStore[] = [];
 function store(dailyMicros = 5_000_000) { const result = new QuotaStore(':memory:', { dailyMicros, monthlyMicros: 15_000_000 }); stores.push(result); return result; }
@@ -106,7 +106,7 @@ describe('bounded model generation', () => {
     const db = store(); mock.create.mockResolvedValueOnce(success(plan));
     await expect(makePlan(input, db)).resolves.toEqual(plan);
     expect(mock.configurations[0]).toMatchObject({ maxRetries: 0, timeout: 25_000 });
-    expect(mock.create.mock.calls[0][0]).toMatchObject({ store: false, max_output_tokens: 3000, reasoning: { effort: 'none' } });
+    expect(mock.create.mock.calls[0][0]).toMatchObject({ store: false, max_output_tokens: 3000, reasoning: { effort: 'low' } });
     expect(db.db.prepare('SELECT amount_micros,reconciled FROM reservations').get()).toEqual({ amount_micros: usageCostMicros(100, 100), reconciled: 1 });
   });
 
@@ -186,6 +186,18 @@ describe('bounded model generation', () => {
     expect(mock.create.mock.calls[1][0]).toMatchObject({ max_output_tokens: 3000, store: false });
     expect(reserve.mock.calls[1][1]).toBeGreaterThan(reserve.mock.calls[0][1]);
     expect(db.db.prepare('SELECT count FROM events WHERE event=?').get(`ai_plan_invalid_${category}`)).toEqual({ count: 1 });
+  });
+
+  it('repairs a plan with no regular first-week action while keeping recovery and maintenance', async () => {
+    const conditional = {
+      ...plan,
+      firstWeek: [
+        { title: 'Use the fallback', detail: 'If you are tired, read one page.', minutes: 5 },
+      ],
+    };
+    mock.create.mockResolvedValueOnce(success(conditional)).mockResolvedValueOnce(success(plan));
+    await expect(makePlan(input, store())).resolves.toEqual(plan);
+    expect(mock.create.mock.calls[1][0].instructions).toContain('Include at least one concrete one-time action');
   });
 
   it('offers prepared follow-up questions after one failure, retaining the reservation', async () => {

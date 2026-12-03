@@ -22,6 +22,7 @@ export type ResolutionPlan = {
   minimumVersion: string;
   obstaclePlan: string;
   milestones: { day: 30 | 60 | 90; title: string; detail: string }[];
+  maintenance?: { checkIn: string; adjust: string };
   reflection: string;
   encouragement: string;
 };

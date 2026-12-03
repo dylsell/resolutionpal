@@ -7,7 +7,7 @@ import { apiError, checkOrigin, createContext, readJson } from '../lib/server/ht
 import { getStore, type QuotaStore } from '../lib/server/store';
 
 const intake = { goal: 'Read more', motivation: 'I miss learning', success: 'Finish three books', baseline: 'Rarely read', obstacle: 'Phone distraction', minutesPerWeek: 30, startDate: '2026-11-01' };
-const plan = { title: 'A page at a time', resolution: 'Read a little every week', why: 'Make room to learn', successMeasure: 'Three books in 90 days', firstWeek: [{ title: 'Choose', detail: 'Choose one book', minutes: 5 }, { title: 'Prepare', detail: 'Set it next to your chair', minutes: 5 }, { title: 'Begin', detail: 'Read a chapter', minutes: 20 }], weeklyRoutine: [{ action: 'Read', frequency: 'Three times a week', minutesPerWeek: 30 }], minimumVersion: 'Read one page', obstaclePlan: 'If the phone distracts me, put it away', milestones: [{ day: 30, title: 'One book', detail: 'Reflect on your progress' }, { day: 60, title: 'Two books', detail: 'Choose what interests you' }, { day: 90, title: 'Three books', detail: 'Celebrate your progress' }], reflection: 'What made reading easier?', encouragement: 'A little time counts' };
+const plan = { title: 'A page at a time', resolution: 'Read a little every week', why: 'Make room to learn', successMeasure: 'Three books in 90 days', firstWeek: [{ title: 'Choose', detail: 'Choose one book', minutes: 5 }, { title: 'Prepare', detail: 'Set it next to your chair', minutes: 5 }, { title: 'Begin', detail: 'Read a chapter', minutes: 20 }], weeklyRoutine: [{ action: 'Read', frequency: 'Three times a week', minutesPerWeek: 30 }], minimumVersion: 'Read one page', obstaclePlan: 'If the phone distracts me, put it away', milestones: [{ day: 30, title: 'One book', detail: 'Reflect on your progress' }, { day: 60, title: 'Two books', detail: 'Choose what interests you' }, { day: 90, title: 'Three books', detail: 'Celebrate your progress' }], maintenance: { checkIn: 'At the start of each month, count the weeks I read.', adjust: 'Keep the current pace if it fits, or try one short session per week.' }, reflection: 'What made reading easier?', encouragement: 'A little time counts' };
 const stores = new Set<QuotaStore>();
 const dirs: string[] = [];
 afterEach(() => {
@@ -93,6 +93,27 @@ describe('input and generated plan contracts', () => {
     expect(() => validatePlan(plan, 29)).toThrow('First week exceeds');
     expect(() => validatePlan({ ...plan, weeklyRoutine: [{ action: 'Read', frequency: 'Often', minutesPerWeek: 31 }] }, 30)).toThrow('Routine exceeds');
     expect(() => validatePlan({ ...plan, milestones: [...plan.milestones].reverse() }, 30)).toThrow('Invalid milestones');
+  });
+
+  it('keeps normal first-week actions when a fallback was also listed', () => {
+    const [first] = plan.firstWeek;
+    const result = validatePlan({
+      ...plan,
+      firstWeek: [
+        first,
+        { title: 'Use the tired-night version', detail: 'Read one page.', minutes: 30 },
+        { title: 'Read one page', detail: 'When I’m too tired for a chapter, read one page.', minutes: 5 },
+      ],
+    }, 30);
+    expect(result.firstWeek).toEqual([first]);
+    expect(result.minimumVersion).toBe(plan.minimumVersion);
+  });
+
+  it('requires a concrete maintenance block on newly generated plans', () => {
+    const { maintenance, ...withoutMaintenance } = plan;
+    expect(() => validatePlan(withoutMaintenance, 30)).toThrow();
+    expect(() => validatePlan({ ...plan, maintenance: { ...maintenance, adjust: ' ' } }, 30)).toThrow();
+    expect(validatePlan(plan, 30).maintenance).toEqual(maintenance);
   });
 
   it('limits telemetry to fixed events and campaigns', () => {

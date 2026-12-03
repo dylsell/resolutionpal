@@ -63,6 +63,8 @@ function validSaved(value: unknown): value is SavedJourney {
   if (j.plan) {
     const p = j.plan;
     if (!['title', 'resolution', 'why', 'successMeasure', 'minimumVersion', 'obstaclePlan', 'reflection', 'encouragement'].every(k => typeof p[k as keyof typeof p] === 'string')) return false;
+    if (p.maintenance !== undefined && (!p.maintenance
+      || typeof p.maintenance.checkIn !== 'string' || typeof p.maintenance.adjust !== 'string')) return false;
     if (!Array.isArray(p.firstWeek) || !Array.isArray(p.weeklyRoutine) || !Array.isArray(p.milestones)) return false;
     if (!p.firstWeek.every(a => typeof a.title === 'string' && typeof a.detail === 'string' && typeof a.minutes === 'number')) return false;
     if (!p.weeklyRoutine.every(a => typeof a.action === 'string' && typeof a.frequency === 'string' && typeof a.minutesPerWeek === 'number')) return false;

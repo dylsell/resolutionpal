@@ -81,7 +81,7 @@ export default function Landing() {
         <div className="how-grid">
           <article className="how-card how-card-lilac"><div className="step-number"><span>01</span><Heart size={28} /></div><h3>Find your thing.</h3><p>Pick what you’d like to make more room for. If you’re unsure, Pal can help you find a direction.</p><span className="how-card-note">Start with what matters.</span></article>
           <article className="how-card how-card-yellow"><div className="step-number"><span>02</span><Clock size={28} /></div><h3>Make it fit.</h3><p>Tap an answer or add a sentence at a few points. Pal uses what you share to decide what to ask next.</p><span className="how-card-note">Your actual, everyday life.</span></article>
-          <article className="how-card how-card-mint"><div className="step-number"><span>03</span><Leaf size={28} /></div><h3>Start small. Keep going.</h3><p>Get your first-week actions, a 90-day path, and a smaller version for the weeks life happens.</p><span className="how-card-note">A plan with room to be human.</span></article>
+          <article className="how-card how-card-mint"><div className="step-number"><span>03</span><Leaf size={28} /></div><h3>Start small. Keep going.</h3><p>Get a first step, a smaller version for hard weeks, and a way to adjust through the year.</p><span className="how-card-note">A plan with room to be human.</span></article>
         </div>
       </section>
 

@@ -68,10 +68,11 @@ export type QuizPlanInput = Omit<z.infer<typeof quizPlanRequestSchema>, 'request
 
 export const planSchema = z.object({
   title: text(90), resolution: text(450), why: text(400), successMeasure: text(400),
-  firstWeek: z.array(z.object({ title: text(90), detail: text(400), minutes: z.number().int().min(1).max(10080) }).strict()).length(3),
+  firstWeek: z.array(z.object({ title: text(90), detail: text(400), minutes: z.number().int().min(1).max(10080) }).strict()).min(1).max(3),
   weeklyRoutine: z.array(z.object({ action: text(180), frequency: text(100), minutesPerWeek: z.number().int().min(1).max(10080) }).strict()).min(1).max(5),
   minimumVersion: text(400), obstaclePlan: text(450),
   milestones: z.array(z.object({ day: z.union([z.literal(30), z.literal(60), z.literal(90)]), title: text(90), detail: text(400) }).strict()).length(3),
+  maintenance: z.object({ checkIn: text(240), adjust: text(280) }).strict(),
   reflection: text(350), encouragement: text(250),
 }).strict();
 
@@ -84,7 +85,12 @@ export const eventSchema = z.object({
 export function validatePlan(value: unknown, minutesPerWeek: number) {
   const plan = planSchema.parse(value);
   if (plan.milestones.map((milestone) => milestone.day).join(',') !== '30,60,90') throw new Error('Invalid milestones');
-  if (plan.firstWeek.reduce((sum, action) => sum + action.minutes, 0) > minutesPerWeek) throw new Error('First week exceeds time budget');
+  // Recovery stays useful elsewhere in the plan. It is not a scheduled first-week task.
+  const conditionalCue = /^(?:if\b|on (?:a |your )?(?:busy|difficult) (?:day|week)\b|when (?:i am|i feel|i['’]m|you are|you feel|you['’]re) (?:too tired|too busy|exhausted|overwhelmed|low on energy)\b)/i;
+  const fallbackTask = /^(?:use|try|do|practice) (?:the |your )?(?:fallback|backup|minimum|(?:tired[- ]night|busy[- ]week|low[- ]energy) version)\b/i;
+  const firstWeek = plan.firstWeek.filter(({ title, detail }) => !conditionalCue.test(title) && !conditionalCue.test(detail) && !fallbackTask.test(title));
+  if (!firstWeek.length) throw new Error('No regular first-week action');
+  if (firstWeek.reduce((sum, action) => sum + action.minutes, 0) > minutesPerWeek) throw new Error('First week exceeds time budget');
   if (plan.weeklyRoutine.reduce((sum, action) => sum + action.minutesPerWeek, 0) > minutesPerWeek) throw new Error('Routine exceeds time budget');
-  return plan;
+  return { ...plan, firstWeek };
 }

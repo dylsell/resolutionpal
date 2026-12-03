@@ -335,7 +335,7 @@ export default function JourneyFlow() {
             )}
             {step === QUIZ_QUESTION_COUNT && (
               <>
-                <p className="form-description">Pal will turn your answers into a plan for your first week and the next 90 days.</p>
+                <p className="form-description">Pal will give you a first step, a routine you can repeat, and a way to adjust as life changes.</p>
                 <div className="quiz-summary">
                   <strong>{turns[1].answer}</strong>
                   <p>{minutesPerWeek} minutes a week · Starting {formatDate(startDate!, true)}</p>
