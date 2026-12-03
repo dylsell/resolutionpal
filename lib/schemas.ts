@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH } from './quiz';
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
@@ -20,7 +21,7 @@ export const followupRequestSchema = z.object({ intake: intakeSchema, requestId:
 
 const quizAnswerSchema = z.object({ question: text(180), answer: text(100) }).strict();
 export const nextQuestionRequestSchema = z.object({
-  answers: z.array(quizAnswerSchema).min(1).max(5),
+  answers: z.array(quizAnswerSchema).min(1).max(QUIZ_CONVERSATION_LENGTH - 1),
   requestId: z.uuid(),
 }).strict();
 export const QUIZ_OPTION_LIMIT = 72;
@@ -36,7 +37,11 @@ const legacyPlanRequestSchema = z.object({
   requestId: z.uuid(),
 }).strict();
 const quizPlanRequestSchema = z.object({
-  answers: z.array(quizAnswerSchema).length(6),
+  // An open tab from the previous release can finish its six-answer quiz.
+  answers: z.array(quizAnswerSchema).min(LEGACY_QUIZ_CONVERSATION_LENGTH).max(QUIZ_CONVERSATION_LENGTH).refine(
+    (answers) => answers.length === QUIZ_CONVERSATION_LENGTH || answers.length === LEGACY_QUIZ_CONVERSATION_LENGTH,
+    'Finish the quiz before making a plan.',
+  ),
   minutesPerWeek: intakeSchema.shape.minutesPerWeek,
   startDate: date,
   requestId: z.uuid(),

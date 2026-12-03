@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { chmodSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { QUIZ_CONVERSATION_LENGTH } from '../quiz';
 import { ServiceError } from './errors';
 
 export const MICROS_PER_USD = 1_000_000;
@@ -63,7 +64,7 @@ export class QuotaStore {
     const day = now.toISOString().slice(0, 10);
     this.transaction(() => {
       if (this.db.prepare('SELECT id FROM requests WHERE id=?').get(id)) throw new ServiceError('DUPLICATE_REQUEST', 'This request was already submitted. Wait for it to finish, or retry to make a new request.', 409);
-      this.rate(day, `${kind}:browser`, principal.browser, kind === 'plan' ? 5 : 15, now);
+      this.rate(day, `${kind}:browser`, principal.browser, kind === 'plan' ? 5 : 3 * (QUIZ_CONVERSATION_LENGTH - 1), now);
       this.rate(day, `${kind}:ip`, principal.ip, kind === 'plan' ? 100 : 200, now);
       this.db.prepare('INSERT INTO requests(id,day,kind,state) VALUES(?,?,?,?)').run(id, day, kind, 'started');
       // Keep seven days of pseudonymous abuse metadata; aggregate metrics and costs have no identifiers.

@@ -46,3 +46,47 @@ describe('saved journey survives unavailable browser persistence', () => {
     expect(readJourney()?.plan).toEqual(plan);
   });
 });
+
+describe('adaptive quiz drafts', () => {
+  const answeredTurns = (count: number) => Array.from({ length: count }, (_, index) => ({
+    question: `Question ${index + 1}?`,
+    options: ['First choice', 'Second choice'],
+    answer: 'First choice',
+  }));
+
+  it.each([
+    { step: 6, minutesPerWeek: null, startDate: null, finished: false },
+    { step: 7, minutesPerWeek: 30, startDate: null, finished: false },
+    { step: 8, minutesPerWeek: 30, startDate: '2027-01-01', finished: true },
+  ])('resumes an older quiz from the last saved answer at step $step', async ({ step, minutesPerWeek, startDate, finished }) => {
+    const { newJourney, readJourney } = await import('../lib/journey');
+    const turns = answeredTurns(6);
+    const legacy = {
+      ...newJourney(),
+      adaptive: { step, turns, minutesPerWeek, startDate },
+      plan: finished ? plan : null,
+    };
+    vi.stubGlobal('window', { localStorage: { getItem: () => JSON.stringify(legacy) } });
+
+    const resumed = readJourney();
+    expect(resumed?.adaptive).toEqual({ step: 5, turns, minutesPerWeek, startDate });
+    expect(resumed?.plan).toEqual(legacy.plan);
+    expect(resumed?.intake).toEqual(legacy.intake);
+  });
+
+  it('keeps a longer quiz at the same unanswered question on reload', async () => {
+    const { newJourney, readJourney } = await import('../lib/journey');
+    const draft = {
+      ...newJourney(),
+      adaptive: {
+        step: 8,
+        turns: [...answeredTurns(8), { question: 'What might get in the way?', options: ['A busy week', 'Low energy'] }],
+        minutesPerWeek: null,
+        startDate: null,
+      },
+    };
+    vi.stubGlobal('window', { localStorage: { getItem: () => JSON.stringify(draft) } });
+
+    expect(readJourney()?.adaptive).toEqual(draft.adaptive);
+  });
+});

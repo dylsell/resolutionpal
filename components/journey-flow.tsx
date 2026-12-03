@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { postApi, RequestError, track } from '@/lib/client';
 import { addDays, formatDate, localDate, nextJanuaryFirst } from '@/lib/dates';
 import { useJourney } from '@/lib/journey';
+import { QUIZ_CONVERSATION_LENGTH, QUIZ_QUESTION_COUNT } from '@/lib/quiz';
 import type { AdaptiveJourney, AdaptiveTurn, ResolutionPlan } from '@/lib/types';
 import { Header } from './header';
 import { Arrow, Check, Heart } from './icons';
@@ -24,8 +25,6 @@ const category: AdaptiveTurn = {
   ],
 };
 
-const conversationLength = 6;
-const questionCount = 8;
 const timeQuestion = 'How much time can you give this in a typical week?';
 const dateQuestion = 'When would you like to start?';
 const weeklyChoices = [10, 30, 60, 120];
@@ -71,7 +70,7 @@ export default function JourneyFlow() {
   const { step, minutesPerWeek, startDate } = quiz;
   const turns = quiz.turns.length ? quiz.turns : emptyQuiz.turns;
   const currentQuestion = turns[step];
-  const pendingAnswer = currentQuestion?.answer && step + 1 < conversationLength && !turns[step + 1]
+  const pendingAnswer = currentQuestion?.answer && step + 1 < QUIZ_CONVERSATION_LENGTH && !turns[step + 1]
     ? currentQuestion.answer
     : undefined;
   const buildingPlan = busy === 'plan';
@@ -132,19 +131,19 @@ export default function JourneyFlow() {
   }
 
   function chooseAnswer(answer: string) {
-    if (controller.current || !currentQuestion || step >= conversationLength) return;
+    if (controller.current || !currentQuestion || step >= QUIZ_CONVERSATION_LENGTH) return;
     const sameAnswer = currentQuestion.answer === answer;
     if (step === 0 && !currentQuestion.answer) track('start');
     setError('');
 
-    if (sameAnswer && (step === conversationLength - 1 || turns[step + 1])) {
+    if (sameAnswer && (step === QUIZ_CONVERSATION_LENGTH - 1 || turns[step + 1])) {
       go(step + 1);
       return;
     }
 
     const branch = [...turns.slice(0, step), { ...currentQuestion, answer }];
-    const next = { ...quiz, turns: branch, minutesPerWeek: null, startDate: null };
-    if (step === conversationLength - 1) {
+    const next = { ...quiz, turns: branch };
+    if (step === QUIZ_CONVERSATION_LENGTH - 1) {
       saveQuiz({ ...next, step: step + 1 });
       return;
     }
@@ -170,19 +169,19 @@ export default function JourneyFlow() {
   function chooseTime(minutes: number) {
     const chosenDate = minutesPerWeek === minutes ? startDate : null;
     setError('');
-    saveQuiz({ ...quiz, turns, step: conversationLength + 1, minutesPerWeek: minutes, startDate: chosenDate });
+    saveQuiz({ ...quiz, turns, step: QUIZ_CONVERSATION_LENGTH + 1, minutesPerWeek: minutes, startDate: chosenDate });
   }
 
   function chooseDate(date: string) {
     setError('');
-    saveQuiz({ ...quiz, turns, step: questionCount, startDate: date });
+    saveQuiz({ ...quiz, turns, step: QUIZ_QUESTION_COUNT, startDate: date });
     if (!startDate) track('interview_complete');
   }
 
   function makePlan() {
     if (controller.current || minutesPerWeek === null || !startDate) return;
     const answers = toAnswers(turns);
-    if (answers.length !== conversationLength) return;
+    if (answers.length !== QUIZ_CONVERSATION_LENGTH) return;
     void withRequest('plan', async (signal) => {
       const { plan } = await postApi<{ plan: ResolutionPlan }>(
         '/api/plan',
@@ -193,7 +192,7 @@ export default function JourneyFlow() {
       if (!plan) throw new RequestError('Pal couldn’t read your plan. Please try again.', 'INVALID_RESPONSE');
       update((current) => ({
         ...current,
-        adaptive: { ...quiz, turns, step: questionCount },
+        adaptive: { ...quiz, turns, step: QUIZ_QUESTION_COUNT },
         intake: { ...current.intake, goal: answers[1].answer, minutesPerWeek, startDate },
         plan,
       }));
@@ -224,10 +223,10 @@ export default function JourneyFlow() {
     </>;
   }
 
-  const phase = step < 2 ? 0 : step < questionCount ? 1 : 2;
-  const question = step === conversationLength ? timeQuestion
-    : step === conversationLength + 1 ? dateQuestion
-      : step === questionCount ? 'Ready for your plan?'
+  const phase = step < 2 ? 0 : step < QUIZ_QUESTION_COUNT ? 1 : 2;
+  const question = step === QUIZ_CONVERSATION_LENGTH ? timeQuestion
+    : step === QUIZ_CONVERSATION_LENGTH + 1 ? dateQuestion
+      : step === QUIZ_QUESTION_COUNT ? 'Ready for your plan?'
         : currentQuestion.question;
 
   return <>
@@ -257,9 +256,9 @@ export default function JourneyFlow() {
       <section className="journey-main adaptive-quiz">
         {storageWarning && <div className="notice storage-notice" role="status">{storageWarning}</div>}
         <div className="step-topline">
-          <span>{step < questionCount ? `Question ${step + 1} of ${questionCount}` : 'Answers complete'}</span>
+          <span>{step < QUIZ_QUESTION_COUNT ? `Question ${step + 1} of ${QUIZ_QUESTION_COUNT}` : 'Answers complete'}</span>
           <div className="progress-dots" aria-hidden="true">
-            {Array.from({ length: questionCount }, (_, index) => (
+            {Array.from({ length: QUIZ_QUESTION_COUNT }, (_, index) => (
               <span key={index} className={index < step ? 'progress-filled' : index === step ? 'progress-current' : ''} />
             ))}
           </div>
@@ -282,7 +281,7 @@ export default function JourneyFlow() {
             <h1 key={step} ref={heading} tabIndex={-1} id="quiz-question" className="question-heading">{question}</h1>
             {step === 0 && <p className="form-description">Tap what feels right. Your answer shapes what Pal asks next.</p>}
             {error && <div className="notice error-notice" role="alert" ref={errorBox} tabIndex={-1}>{error}</div>}
-            {step < conversationLength && (
+            {step < QUIZ_CONVERSATION_LENGTH && (
               <>
                 <div className="quiz-next-status" role="status">
                   {busy === 'question' && <p><span className="quiz-thinking-dot" />Pal’s finding the next question…</p>}
@@ -306,7 +305,7 @@ export default function JourneyFlow() {
                 )}
               </>
             )}
-            {step === conversationLength && (
+            {step === QUIZ_CONVERSATION_LENGTH && (
               <div className="answer-options quiz-choices quiz-commitment" role="group" aria-labelledby="quiz-question">
                 {weeklyChoices.map((minutes) => (
                   <Choice key={minutes} chosen={minutesPerWeek === minutes} onClick={() => chooseTime(minutes)}>
@@ -315,7 +314,7 @@ export default function JourneyFlow() {
                 ))}
               </div>
             )}
-            {step === conversationLength + 1 && (
+            {step === QUIZ_CONVERSATION_LENGTH + 1 && (
               <div className="answer-options quiz-choices quiz-commitment" role="group" aria-labelledby="quiz-question">
                 {startChoices(startDate).map(({ date, label }) => (
                   <Choice key={date} chosen={startDate === date} detail={formatDate(date, true)} onClick={() => chooseDate(date)}>
@@ -324,7 +323,7 @@ export default function JourneyFlow() {
                 ))}
               </div>
             )}
-            {step === questionCount && (
+            {step === QUIZ_QUESTION_COUNT && (
               <>
                 <p className="form-description">Pal will turn your choices into a plan for your first week and the next 90 days.</p>
                 <div className="quiz-summary">
@@ -340,8 +339,8 @@ export default function JourneyFlow() {
                     {turns.map(({ question: prompt, answer }, index) => (
                       <Review key={index} prompt={prompt} onEdit={() => go(index)}>{answer}</Review>
                     ))}
-                    <Review prompt={timeQuestion} onEdit={() => go(conversationLength)}>{minutesPerWeek} minutes</Review>
-                    <Review prompt={dateQuestion} onEdit={() => go(conversationLength + 1)}>{formatDate(startDate!)}</Review>
+                    <Review prompt={timeQuestion} onEdit={() => go(QUIZ_CONVERSATION_LENGTH)}>{minutesPerWeek} minutes</Review>
+                    <Review prompt={dateQuestion} onEdit={() => go(QUIZ_CONVERSATION_LENGTH + 1)}>{formatDate(startDate!)}</Review>
                   </ul>
                 </details>
               </>

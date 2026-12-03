@@ -78,6 +78,10 @@ describe('adaptive interview', () => {
       { question: 'What would you like to be able to do?', answer: 'Have a short conversation' },
       { question: 'What makes regular practice difficult?', answer: 'Unpredictable evenings' },
       { question: 'What would fit a changing schedule?', answer: 'Short practice whenever I have a gap' },
+      { question: 'What practice would you look forward to?', answer: 'Listen to dialogue and repeat it aloud' },
+      { question: 'When do you usually have a gap?', answer: 'On my lunch break' },
+      { question: 'What counts as progress?', answer: 'Introduce myself without notes' },
+      { question: 'What would still fit on a busy day?', answer: 'Say one line out loud' },
     ];
     const quiz = { answers, minutesPerWeek: 20, startDate: '2026-11-19' };
     const valid = {

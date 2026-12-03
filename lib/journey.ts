@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { localDate } from './dates';
+import { LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH } from './quiz';
 import type { AdaptiveJourney, SavedJourney } from './types';
 
 const STORAGE_KEY = 'resolutionpal.journey.v1';
@@ -24,15 +25,16 @@ function isDate(value: unknown): value is string {
   return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === value;
 }
 
-function validAdaptive(value: unknown): value is AdaptiveJourney {
+function validAdaptive(value: unknown, conversationLength: number): value is AdaptiveJourney {
   if (!value || typeof value !== 'object') return false;
   const { step, turns, minutesPerWeek, startDate } = value as AdaptiveJourney;
-  if (!Number.isInteger(step) || step < 0 || step > 8 || !Array.isArray(turns) || turns.length > 6) return false;
+  const reviewStep = conversationLength + 2;
+  if (!Number.isInteger(step) || step < 0 || step > reviewStep || !Array.isArray(turns) || turns.length > conversationLength) return false;
   if (minutesPerWeek !== null && (!Number.isInteger(minutesPerWeek) || minutesPerWeek < 5 || minutesPerWeek > 1200)) return false;
   if (startDate !== null && !isDate(startDate)) return false;
-  if (step > 0 && turns.length < Math.min(step + 1, 6)) return false;
-  if (step >= 7 && minutesPerWeek === null) return false;
-  if (step === 8 && startDate === null) return false;
+  if (step > 0 && turns.length < Math.min(step + 1, conversationLength)) return false;
+  if (step > conversationLength && minutesPerWeek === null) return false;
+  if (step === reviewStep && startDate === null) return false;
   return turns.every((turn, index) => {
     if (!turn || typeof turn.question !== 'string' || !turn.question.trim()) return false;
     if (!Array.isArray(turn.options) || turn.options.length < 2 || turn.options.length > 12) return false;
@@ -69,7 +71,15 @@ export function readJourney(): SavedJourney | null {
   const parsed: unknown = JSON.parse(saved);
   if (!validSaved(parsed)) return memoryJourney;
   if (memoryJourney && Date.parse(memoryJourney.updatedAt) >= Date.parse(parsed.updatedAt)) return memoryJourney;
-  if (!validAdaptive(parsed.adaptive)) delete parsed.adaptive;
+  const adaptive: unknown = parsed.adaptive;
+  if (!validAdaptive(adaptive, QUIZ_CONVERSATION_LENGTH)) {
+    if (validAdaptive(adaptive, LEGACY_QUIZ_CONVERSATION_LENGTH)) {
+      // Older drafts at time, date, or review still need the four new adaptive questions.
+      parsed.adaptive = { ...adaptive, step: LEGACY_QUIZ_CONVERSATION_LENGTH - 1 };
+    } else {
+      delete parsed.adaptive;
+    }
+  }
   return parsed;
 }
 export function persistJourney(journey: SavedJourney): boolean {

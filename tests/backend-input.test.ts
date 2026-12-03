@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { eventSchema, followupRequestSchema, intakeSchema, planRequestSchema, validatePlan } from '../lib/schemas';
+import { eventSchema, followupRequestSchema, intakeSchema, nextQuestionRequestSchema, planRequestSchema, validatePlan } from '../lib/schemas';
 import { apiError, checkOrigin, createContext, readJson } from '../lib/server/http';
 import { getStore, type QuotaStore } from '../lib/server/store';
 
@@ -34,6 +34,21 @@ describe('input and generated plan contracts', () => {
   it('requires a UUID and two distinct answer IDs', () => {
     expect(followupRequestSchema.safeParse({ intake, requestId: 'invalid' }).success).toBe(false);
     expect(planRequestSchema.safeParse({ intake, requestId: 'e2bcdaf0-a8a5-492a-96aa-b89585db814f', followups: [{ id: 'q1', question: 'When?', answer: 'Mornings' }, { id: 'q1', question: 'When?', answer: 'Evenings' }] }).success).toBe(false);
+  });
+
+  it('accepts nine prior answers for question ten and requires a complete quiz for a plan', () => {
+    const requestId = 'e2bcdaf0-a8a5-492a-96aa-b89585db814f';
+    const turns = Array.from({ length: 10 }, (_, i) => ({
+      question: `Question ${i + 1}?`,
+      answer: `Answer ${i + 1}`,
+    }));
+    expect(nextQuestionRequestSchema.safeParse({ answers: turns.slice(0, 9), requestId }).success).toBe(true);
+    expect(nextQuestionRequestSchema.safeParse({ answers: turns, requestId }).success).toBe(false);
+
+    const commitment = { minutesPerWeek: 30, startDate: '2026-12-03', requestId };
+    expect(planRequestSchema.safeParse({ ...commitment, answers: turns }).success).toBe(true);
+    expect(planRequestSchema.safeParse({ ...commitment, answers: turns.slice(0, 9) }).success).toBe(false);
+    expect(planRequestSchema.safeParse({ ...commitment, answers: turns.slice(0, 6) }).success).toBe(true);
   });
 
   it('rejects time overcommitment and invalid milestone order', () => {
