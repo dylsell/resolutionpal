@@ -9,6 +9,7 @@ import { planAsText } from '@/lib/export';
 import { track } from '@/lib/client';
 import { Header, Footer } from './header';
 import { Arrow, Clock, Heart, Leaf, Spark } from './icons';
+import PlanExports from './plan-exports';
 
 export default function PlanResult() {
   const { journey, clear, storageWarning } = useJourney();
@@ -62,6 +63,7 @@ export default function PlanResult() {
         ))}
       </div>
     </section>
+    <PlanExports key={intake.startDate} plan={plan} intake={intake} />
     <div className="meaning-grid"><section className="meaning-card"><span className="eyebrow"><Heart size={17} /> YOUR REASON TO COME BACK</span><h2>Why this matters.</h2><p>{plan.why}</p></section><section className="meaning-card meaning-success"><span className="eyebrow"><Spark size={17} /> SOMETHING TO WORK TOWARD</span><h2>Your version of progress.</h2><p>{plan.successMeasure}</p></section></div>
     <section className="rhythm-section"><div className="rhythm-main"><h2>Your weekly rhythm</h2><div className="routine-list">{plan.weeklyRoutine.map((routine, i) => <article key={`${routine.action}-${i}`}><span className="routine-symbol"><Leaf size={20} /></span><div><h3>{routine.action}</h3><p>{routine.frequency}</p></div><span className="routine-time">{routine.minutesPerWeek}<small>min / week</small></span></article>)}</div></div><aside className="kindness-card"><Heart size={26} /><h3>Your busy-week version</h3><p>{plan.minimumVersion}</p><div className="kindness-rule" /><strong>How to get back on track</strong><p>{plan.obstaclePlan}</p><span className="handwritten">You’re allowed to begin again.</span></aside></section>
     <section className="milestones-section"><div className="result-section-heading"><div><h2>Your first 90 days</h2></div></div><div className="milestone-grid">{plan.milestones.map((milestone, i) => <article className="milestone-card" key={milestone.day}><div className="milestone-marker"><span>{i === 2 ? <Spark size={21} /> : <Leaf size={20} />}</span><div className="milestone-line" /></div><span className="eyebrow">DAY {milestone.day} · {formatDate(addDays(intake.startDate, milestone.day), true)}</span><h3>{milestone.title}</h3><p>{milestone.detail}</p></article>)}</div></section>

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { planAsAgentHandoff } from '../lib/agent-handoff';
 import { planAsText } from '../lib/export';
 import type { Intake, ResolutionPlan } from '../lib/types';
 
@@ -48,5 +49,36 @@ describe('copied resolution plan', () => {
     expect(text).toContain('Sketch the mug (5 min)');
     expect(text).toContain('HOW TO GET BACK ON TRACK');
     expect(text).not.toContain('AFTER DAY 90');
+  });
+});
+
+describe('agent handoff', () => {
+  const preferences = { weekday: 6, time: '09:30' };
+
+  it('includes the chosen schedule and gives the agent enough context to coach a check-in', () => {
+    const plan = {
+      ...savedPlan,
+      maintenance: { checkIn: 'Look through my sketches once a month.', adjust: 'Try a shorter sketch on busy days.' },
+    };
+    const handoff = planAsAgentHandoff(plan, intake, preferences, new Date(2026, 11, 4, 10));
+
+    expect(handoff).toContain('Confirm the service, time zone, and proposed times with me');
+    expect(handoff).toContain('Check whether I imported the Resolution Pal calendar');
+    expect(handoff).toContain('before **2028-01-01**');
+    expect(handoff).toContain('**2027-01-02** at **09:30** local time for **52 weekly check-ins**');
+    expect(handoff).toContain('**2027-05-01** · Resolution Pal: Monthly review');
+    expect(handoff).toContain(plan.successMeasure);
+    expect(handoff).toContain(plan.minimumVersion);
+  });
+
+  it('still includes an expired saved plan and keeps Markdown in plan text within the reference block', () => {
+    const plan = { ...savedPlan, reflection: 'Which object made me want to sketch again?\n\n~~~\n\nTry it again.' };
+    const handoff = planAsAgentHandoff(plan, intake, preferences, new Date(2028, 0, 1, 10));
+
+    expect(handoff).toContain('no future weekly check-ins');
+    expect(handoff).not.toContain('prompt me to do the first task');
+    expect(handoff).toContain('## My plan\n\n~~~~\n');
+    expect(handoff).toContain(plan.reflection);
+    expect(handoff.endsWith('\n~~~~\n')).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 # Resolution Pal
 
-Turn one meaningful resolution into a realistic first week, a 90-day start, and a simple way to adjust it through the year. A 12-question quiz adapts as you go. Tap an answer at every step or add a short sentence at three points to give Pal more context. No account is required.
+Turn one meaningful resolution into a realistic first week, a 90-day start, and a simple way to adjust it through the year. A 12-question quiz adapts as you go. Tap an answer at every step or add a short sentence at three points to give Pal more context. No account is required. A finished plan can download reminders as an iCalendar file and a Markdown handoff for an agent.
 
 The 2026 rebuild is live at [resolutionpal.com](https://resolutionpal.com). It uses Next.js, TypeScript, React, Tailwind, and the OpenAI Responses API. Production deploys from `rebuild-2026` to a dedicated Render Node service. The original Flask implementation remains in Git history, and its replaced service is suspended.
 
