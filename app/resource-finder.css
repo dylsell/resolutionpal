@@ -1,0 +1,42 @@
+@media screen {
+  .resource-finder {
+    margin-top: 16px;
+    padding: 0 16px 12px;
+    border: 1px solid #d0c5e8;
+    border-radius: 14px;
+    background: #f5f0ff;
+  }
+
+  .resource-finder:not([open]) { padding-bottom: 0; }
+  .resource-finder summary { padding-block: 12px; cursor: pointer; font-weight: 650; color: var(--lilac-dark); }
+  .resource-finder-purpose { margin-bottom: 10px; font-size: 14px; }
+  .resource-finder-form { display: grid; gap: 6px; }
+  .resource-finder-form label { font-size: 14px; font-weight: 600; }
+  .resource-finder-form input {
+    min-width: 0;
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 10px;
+    border: 1px solid #9f8bb2;
+    border-radius: 9px;
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 16px;
+  }
+
+  .resource-finder-form p, .resource-finder-status { color: var(--muted); font-size: 14px; }
+  .resource-finder-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .resource-finder .button { min-height: 44px; padding: 8px 14px; }
+  .resource-finder-status:not(:empty) { margin-top: 10px; }
+  .resource-finder-results {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+    gap: 10px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .resource-finder-results li { padding: 12px; border: 1px solid #dfd4ed; border-radius: 10px; background: var(--paper); }
+  .resource-finder-results h3 { margin-bottom: 8px; font-weight: 650; overflow-wrap: anywhere; }
+}

@@ -1,0 +1,109 @@
+import { z } from 'zod';
+import { MAX_RESOURCE_QUERY_LENGTH, normalizeResourceQuery } from './resources';
+import {
+  allowsWrittenAnswer, isSingleLineAnswer, questionDimensions, type QuestionDimension, LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH,
+  WRITTEN_ANSWER_LIMIT, WRITTEN_ANSWER_MIN_LENGTH,
+} from './quiz';
+
+const text = (max: number) => z.string().trim().min(1).max(max);
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === value && value >= '2020-01-01' && value <= '2100-12-31';
+}, 'Choose a valid start date.');
+
+export const intakeSchema = z.object({
+  goal: text(500), motivation: text(1000), success: text(800),
+  baseline: text(800), obstacle: text(800),
+  minutesPerWeek: z.number().int().min(5).max(10080), startDate: date,
+}).strict();
+
+export const followupQuestionSchema = z.object({
+  id: z.enum(['q1', 'q2']), question: text(350), options: z.array(text(100)).min(2).max(4),
+}).strict();
+export const followupOutputSchema = z.object({ questions: z.array(followupQuestionSchema).length(2) }).strict();
+export const followupRequestSchema = z.object({ intake: intakeSchema, requestId: z.uuid() }).strict();
+
+const questionContext = {
+  question: text(180), dimension: z.enum(questionDimensions).optional(), decision: text(180).optional(),
+};
+const quizAnswerSchema = z.union([
+  z.object({ ...questionContext, answer: text(100) }).strict(),
+  z.object({
+    ...questionContext,
+    answer: z.string().trim().min(WRITTEN_ANSWER_MIN_LENGTH).max(WRITTEN_ANSWER_LIMIT)
+      .refine(isSingleLineAnswer, 'Keep your answer on one line.'),
+    source: z.literal('written'),
+  }).strict(),
+]);
+export type QuizAnswer = z.infer<typeof quizAnswerSchema>;
+
+function validAnswerModes(answers: QuizAnswer[]) {
+  return answers.every((turn, index) => !('source' in turn) || allowsWrittenAnswer(index));
+}
+export const nextQuestionRequestSchema = z.object({
+  answers: z.array(quizAnswerSchema).min(1).max(QUIZ_CONVERSATION_LENGTH - 1)
+    .refine(validAnswerModes, 'This question uses a listed choice.'),
+  requestId: z.uuid(),
+}).strict();
+export const QUIZ_OPTION_LIMIT = 72;
+export const nextQuestionOutputSchema = z.object({
+  question: text(150),
+  options: z.array(text(QUIZ_OPTION_LIMIT)).min(3).max(4),
+}).strict();
+
+export function nextQuestionModelSchema(available: QuestionDimension[]) {
+  return z.object({ dimension: z.enum(available), decision: text(180), ...nextQuestionOutputSchema.shape }).strict();
+}
+
+const legacyPlanRequestSchema = z.object({
+  intake: intakeSchema,
+  followups: z.array(z.object({ id: z.enum(['q1', 'q2']), question: text(350), answer: text(1000) }).strict()).length(2)
+    .refine((answers) => new Set(answers.map((answer) => answer.id)).size === 2, 'Answer both questions.'),
+  requestId: z.uuid(),
+}).strict();
+const quizPlanRequestSchema = z.object({
+  // An open tab from the previous release can finish its six-answer quiz.
+  answers: z.array(quizAnswerSchema).min(LEGACY_QUIZ_CONVERSATION_LENGTH).max(QUIZ_CONVERSATION_LENGTH).refine(
+    (answers) => answers.length === QUIZ_CONVERSATION_LENGTH || answers.length === LEGACY_QUIZ_CONVERSATION_LENGTH,
+    'Finish the quiz before making a plan.',
+  ).refine(validAnswerModes, 'This question uses a listed choice.'),
+  minutesPerWeek: intakeSchema.shape.minutesPerWeek,
+  startDate: date,
+  requestId: z.uuid(),
+}).strict();
+export const planRequestSchema = z.union([quizPlanRequestSchema, legacyPlanRequestSchema]);
+export type QuizPlanInput = Omit<z.infer<typeof quizPlanRequestSchema>, 'requestId'>;
+
+export const planSchema = z.object({
+  title: text(90), resolution: text(450), why: text(400), successMeasure: text(400),
+  firstWeek: z.array(z.object({ title: text(90), detail: text(400), minutes: z.number().int().min(1).max(10080) }).strict()).min(1).max(3),
+  weeklyRoutine: z.array(z.object({ action: text(180), frequency: text(100), minutesPerWeek: z.number().int().min(1).max(10080) }).strict()).min(1).max(5),
+  minimumVersion: text(400), obstaclePlan: text(450),
+  milestones: z.array(z.object({ day: z.union([z.literal(30), z.literal(60), z.literal(90)]), title: text(90), detail: text(400) }).strict()).length(3),
+  practiceGuide: z.array(z.object({ title: text(80), detail: text(320) }).strict()).length(2),
+  resourceBrief: z.object({
+    title: text(70), purpose: text(200), query: text(MAX_RESOURCE_QUERY_LENGTH).refine(query => normalizeResourceQuery(query) !== null),
+    scope: z.enum(['nearby', 'anywhere']),
+  }).strict().nullable(),
+  maintenance: z.object({ checkIn: text(240), adjust: text(280) }).strict(),
+  reflection: text(350), encouragement: text(250),
+}).strict();
+
+export const campaignSchema = z.enum(['linkedin-launch', 'personal-site', 'direct']);
+export const eventSchema = z.object({
+  event: z.enum(['visit', 'start', 'interview_complete', 'plan_complete', 'copy', 'print', 'share', 'clear']),
+  campaign: campaignSchema.optional(),
+}).strict();
+
+export function validatePlan(value: unknown, minutesPerWeek: number) {
+  const plan = planSchema.parse(value);
+  if (plan.milestones.map((milestone) => milestone.day).join(',') !== '30,60,90') throw new Error('Invalid milestones');
+  // Recovery stays useful elsewhere in the plan. It is not a scheduled first-week task.
+  const conditionalCue = /^(?:if\b|on (?:a |your )?(?:busy|difficult) (?:day|week)\b|when (?:i am|i feel|i['’]m|you are|you feel|you['’]re) (?:too tired|too busy|exhausted|overwhelmed|low on energy)\b)/i;
+  const fallbackTask = /^(?:use|try|do|practice) (?:the |your )?(?:fallback|backup|minimum|(?:tired[- ]night|busy[- ]week|low[- ]energy) version)\b/i;
+  const firstWeek = plan.firstWeek.filter(({ title, detail }) => !conditionalCue.test(title) && !conditionalCue.test(detail) && !fallbackTask.test(title));
+  if (!firstWeek.length) throw new Error('No regular first-week action');
+  if (firstWeek.reduce((sum, action) => sum + action.minutes, 0) > minutesPerWeek) throw new Error('First week exceeds time budget');
+  if (plan.weeklyRoutine.reduce((sum, action) => sum + action.minutesPerWeek, 0) > minutesPerWeek) throw new Error('Routine exceeds time budget');
+  return { ...plan, firstWeek };
+}

@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import { planAsAgentHandoff } from '../lib/agent-handoff';
+import { planAsText } from '../lib/export';
+import type { Intake, ResolutionPlan } from '../lib/types';
+
+const intake: Intake = {
+  goal: 'Sketch in the kitchen',
+  motivation: 'Make a little room for drawing again',
+  success: 'Fill three sketchbook pages',
+  baseline: 'I have a sketchbook but rarely open it',
+  obstacle: 'Late evenings',
+  minutesPerWeek: 15,
+  startDate: '2027-01-01',
+};
+
+const savedPlan: ResolutionPlan = {
+  title: 'Sketch after breakfast',
+  resolution: 'On Saturdays after breakfast, sketch one kitchen object.',
+  why: 'Make room for drawing again.',
+  successMeasure: 'Fill three pages in my sketchbook.',
+  firstWeek: [
+    { title: 'Set out the sketchbook', detail: 'Leave it by the breakfast table.', minutes: 2 },
+    { title: 'Sketch the mug', detail: 'Draw its outline after breakfast.', minutes: 5 },
+    { title: 'Date the drawing', detail: 'Write the date under the sketch.', minutes: 1 },
+  ],
+  weeklyRoutine: [{ action: 'Sketch a kitchen object', frequency: 'After Saturday breakfast', minutesPerWeek: 5 }],
+  minimumVersion: 'Draw the handle of a mug.',
+  obstaclePlan: 'If I miss Saturday, draw one outline after Sunday breakfast.',
+  milestones: [
+    { day: 30, title: 'First page', detail: 'Sketch three objects.' },
+    { day: 60, title: 'Second page', detail: 'Sketch three new objects.' },
+    { day: 90, title: 'Third page', detail: 'Fill one page with favorite objects.' },
+  ],
+  reflection: 'Which object made me want to sketch again?',
+  encouragement: 'One outline is a start.',
+};
+
+describe('copied resolution plan', () => {
+  it('includes the ongoing check-in and adjustment after the first 90 days', () => {
+    const checkIn = 'On the first Saturday of each month, look through my sketches after breakfast.';
+    const adjust = 'Keep the cue if it works. If mornings get busier, try one mug outline instead.';
+    const text = planAsText({ ...savedPlan, maintenance: { checkIn, adjust } }, intake);
+    expect(text).toContain(`AFTER DAY 90\nWhen to check in\n${checkIn}\n\nWhat to do next\n${adjust}`);
+    expect(text.indexOf('AFTER DAY 90')).toBeGreaterThan(text.indexOf('Day 90'));
+  });
+
+  it('copies plans saved before maintenance was added without an empty section', () => {
+    const text = planAsText(savedPlan, intake);
+    expect(text).toContain('Sketch the mug (5 min)');
+    expect(text).toContain('HOW TO GET BACK ON TRACK');
+    expect(text).not.toContain('AFTER DAY 90');
+  });
+});
+
+describe('agent handoff', () => {
+  const preferences = { weekday: 6, time: '09:30' };
+
+  it('includes the chosen schedule and gives the agent enough context to coach a check-in', () => {
+    const plan = {
+      ...savedPlan,
+      maintenance: { checkIn: 'Look through my sketches once a month.', adjust: 'Try a shorter sketch on busy days.' },
+    };
+    const handoff = planAsAgentHandoff(plan, intake, preferences, new Date(2026, 11, 4, 10));
+
+    expect(handoff).toContain('Confirm the service, time zone, and proposed times with me');
+    expect(handoff).toContain('Check whether I imported the Resolution Pal calendar');
+    expect(handoff).toContain('before **2028-01-01**');
+    expect(handoff).toContain('**2027-01-02** at **09:30** local time for **52 weekly check-ins**');
+    expect(handoff).toContain('**2027-05-01** · Resolution Pal: Monthly review');
+    expect(handoff).toContain(plan.successMeasure);
+    expect(handoff).toContain(plan.minimumVersion);
+  });
+
+  it('carries the chosen resource and tailored tips into the handoff', () => {
+    const plan = {
+      ...savedPlan,
+      chosenResource: { title: 'Saturday Sketch Room', sourceUrl: 'https://example.com/sketch' },
+      practiceGuide: [
+        { title: 'Start with the shadow', detail: 'Trace only the shadow under the mug.' },
+        { title: 'Use a soft pencil', detail: 'Keep the lines light until the shape feels right.' },
+      ],
+    };
+    const handoff = planAsAgentHandoff(plan, intake, preferences, new Date(2026, 11, 4, 10));
+    expect(handoff).toContain('MY FIRST STEP RESOURCE\nSaturday Sketch Room\nhttps://example.com/sketch');
+    expect(handoff).toContain('MAKE IT YOURS\nStart with the shadow\nTrace only the shadow under the mug.');
+  });
+
+  it('still includes an expired saved plan and keeps Markdown in plan text within the reference block', () => {
+    const plan = { ...savedPlan, reflection: 'Which object made me want to sketch again?\n\n~~~\n\nTry it again.' };
+    const handoff = planAsAgentHandoff(plan, intake, preferences, new Date(2028, 0, 1, 10));
+
+    expect(handoff).toContain('no future weekly check-ins');
+    expect(handoff).not.toContain('prompt me to do the first task');
+    expect(handoff).toContain('## My plan\n\n~~~~\n');
+    expect(handoff).toContain(plan.reflection);
+    expect(handoff.endsWith('\n~~~~\n')).toBe(true);
+  });
+});
