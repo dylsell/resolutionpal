@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { localDate } from './dates';
-import { allowsWrittenAnswer, isSingleLineAnswer, LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH, WRITTEN_ANSWER_LIMIT, WRITTEN_ANSWER_MIN_LENGTH } from './quiz';
+import { normalizeResourceQuery, safeResourceUrl } from './resources';
+import { allowsWrittenAnswer, isSingleLineAnswer, questionDimensions, LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH, WRITTEN_ANSWER_LIMIT, WRITTEN_ANSWER_MIN_LENGTH } from './quiz';
 import type { AdaptiveJourney, SavedJourney } from './types';
 
 const STORAGE_KEY = 'resolutionpal.journey.v1';
@@ -37,6 +38,8 @@ function validAdaptive(value: unknown, conversationLength: number): value is Ada
   if (step === reviewStep && startDate === null) return false;
   return turns.every((turn, index) => {
     if (!turn || typeof turn.question !== 'string' || !turn.question.trim()) return false;
+    if (turn.dimension !== undefined && !questionDimensions.includes(turn.dimension)) return false;
+    if (turn.decision !== undefined && (typeof turn.decision !== 'string' || !turn.decision.trim() || turn.decision.length > 180)) return false;
     if (!Array.isArray(turn.options) || turn.options.length < 2 || turn.options.length > 12) return false;
     if (!turn.options.every(option => typeof option === 'string' && option.trim())) return false;
     if (turn.answer === undefined) return turn.source === undefined && index >= step && index === turns.length - 1;
@@ -63,6 +66,15 @@ function validSaved(value: unknown): value is SavedJourney {
   if (j.plan) {
     const p = j.plan;
     if (!['title', 'resolution', 'why', 'successMeasure', 'minimumVersion', 'obstaclePlan', 'reflection', 'encouragement'].every(k => typeof p[k as keyof typeof p] === 'string')) return false;
+    if (p.resourceBrief !== undefined && p.resourceBrief !== null) {
+      const { title, purpose, query, scope } = p.resourceBrief;
+      if (typeof title !== 'string' || typeof purpose !== 'string' || typeof query !== 'string'
+        || !normalizeResourceQuery(query) || (scope !== 'nearby' && scope !== 'anywhere')) return false;
+    }
+    if (p.chosenResource !== undefined && (!p.chosenResource || typeof p.chosenResource.title !== 'string'
+      || typeof p.chosenResource.sourceUrl !== 'string' || !safeResourceUrl(p.chosenResource.sourceUrl))) return false;
+    if (p.practiceGuide !== undefined && (!Array.isArray(p.practiceGuide) || p.practiceGuide.length !== 2
+      || !p.practiceGuide.every(tip => tip && typeof tip.title === 'string' && typeof tip.detail === 'string'))) return false;
     if (p.maintenance !== undefined && (!p.maintenance
       || typeof p.maintenance.checkIn !== 'string' || typeof p.maintenance.adjust !== 'string')) return false;
     if (!Array.isArray(p.firstWeek) || !Array.isArray(p.weeklyRoutine) || !Array.isArray(p.milestones)) return false;

@@ -27,7 +27,14 @@ import { QuotaStore } from '../lib/server/store';
 
 const intake = { goal: 'PRIVATE_GOAL', motivation: 'PRIVATE_MOTIVATION', success: 'Finish three books', baseline: 'Rarely read', obstacle: 'Phone distraction', minutesPerWeek: 30, startDate: '2026-11-01' };
 const input = { intake, followups: [{ id: 'q1', question: 'When?', answer: 'Morning' }, { id: 'q2', question: 'What helps?', answer: 'A reminder' }] };
-const plan = { title: 'A page at a time', resolution: 'Read a little every week', why: 'Make room to learn', successMeasure: 'Three books in 90 days', firstWeek: [{ title: 'Choose', detail: 'Choose one book', minutes: 5 }, { title: 'Prepare', detail: 'Set it next to your chair', minutes: 5 }, { title: 'Begin', detail: 'Read a chapter', minutes: 20 }], weeklyRoutine: [{ action: 'Read', frequency: 'Three times a week', minutesPerWeek: 30 }], minimumVersion: 'Read one page', obstaclePlan: 'If the phone distracts me, put it away', milestones: [{ day: 30, title: 'One book', detail: 'Reflect on your progress' }, { day: 60, title: 'Two books', detail: 'Choose what interests you' }, { day: 90, title: 'Three books', detail: 'Celebrate your progress' }], maintenance: { checkIn: 'At the start of each month, count the weeks I read.', adjust: 'Keep the current pace if it fits, or try one short session per week.' }, reflection: 'What made reading easier?', encouragement: 'A little time counts' };
+const plan = {
+  resourceBrief: null,
+  practiceGuide: [
+    { title: 'Turn one more page', detail: 'When a scene draws you in, read one more page before deciding where to stop.' },
+    { title: 'Tuck away your phone', detail: 'Put your phone on the charger across the room while you read.' },
+  ],
+  title: 'A page at a time', resolution: 'Read a little every week', why: 'Make room to learn', successMeasure: 'Three books in 90 days', firstWeek: [{ title: 'Choose', detail: 'Choose one book', minutes: 5 }, { title: 'Prepare', detail: 'Set it next to your chair', minutes: 5 }, { title: 'Begin', detail: 'Read a chapter', minutes: 20 }], weeklyRoutine: [{ action: 'Read', frequency: 'Three times a week', minutesPerWeek: 30 }], minimumVersion: 'Read one page', obstaclePlan: 'If the phone distracts me, put it away', milestones: [{ day: 30, title: 'One book', detail: 'Reflect on your progress' }, { day: 60, title: 'Two books', detail: 'Choose what interests you' }, { day: 90, title: 'Three books', detail: 'Celebrate your progress' }], maintenance: { checkIn: 'At the start of each month, count the weeks I read.', adjust: 'Keep the current pace if it fits, or try one short session per week.' }, reflection: 'What made reading easier?', encouragement: 'A little time counts',
+};
 const success = (value: unknown) => ({ status: 'completed', output_text: JSON.stringify(value), usage: { input_tokens: 100, output_tokens: 100 } });
 const stores: QuotaStore[] = [];
 function store(dailyMicros = 5_000_000) { const result = new QuotaStore(':memory:', { dailyMicros, monthlyMicros: 15_000_000 }); stores.push(result); return result; }
@@ -40,25 +47,35 @@ describe('adaptive interview', () => {
   const focus = { question: 'What would you like to learn?', answer: 'A new language' };
   const writtenFocus = {
     ...focus,
+    dimension: 'outcome' as const,
+    decision: 'Pick the kind of language practice they want to use.',
     answer: 'I want to order coffee in German before my trip, especially asking which pastries are available and whether they contain nuts.',
     source: 'written' as const,
   };
   const next = { question: 'Where are you starting with a new language?', options: ['Brand new', 'I know a few phrases', 'I want to pick it back up'] };
+  const modelNext = { ...next, dimension: 'experience' as const, decision: 'Choose a first practice exercise at the right experience level.' };
 
-  it('sends the full written answer in the ordered transcript and as the latest answer', async () => {
-    mock.create.mockResolvedValueOnce(success(next));
+  it('carries the full transcript and decision notes through to the next round', async () => {
+    mock.create.mockResolvedValueOnce(success(modelNext));
     const answers = [opening, writtenFocus];
-    await expect(makeNextQuestion(answers, store())).resolves.toEqual(next);
+    await expect(makeNextQuestion(answers, store())).resolves.toEqual(modelNext);
     expect(mock.create).toHaveBeenCalledTimes(1);
     const request = mock.create.mock.calls[0][0];
-    expect(JSON.parse(request.input)).toEqual({ answers, latestChoice: writtenFocus.answer });
+    expect(JSON.parse(request.input)).toEqual({ answers, latestChoice: writtenFocus.answer, remainingQuestions: 8 });
     expect(request.text.format.name).toBe('next_question');
     expect(request.store).toBe(false);
   });
 
+  it('rejects a reused dimension and takes a different one without enforcing an order', async () => {
+    mock.create.mockResolvedValueOnce(success({ ...modelNext, dimension: 'outcome' })).mockResolvedValueOnce(success(modelNext));
+    await expect(makeNextQuestion([opening, writtenFocus], store())).resolves.toEqual(modelNext);
+    expect(mock.create.mock.calls[0][0].text.format.schema.properties.dimension.enum).not.toContain('outcome');
+    expect(mock.create.mock.calls[1][0].instructions).toContain('unused dimension');
+  });
+
   it.each([
-    { ...next, question: 'WHAT WOULD YOU LIKE TO LEARN?' },
-    { ...next, options: ['Brand new', 'BRAND NEW!', 'Picking it back up'] },
+    { ...modelNext, question: 'WHAT WOULD YOU LIKE TO LEARN?' },
+    { ...modelNext, options: ['Brand new', 'BRAND NEW!', 'Picking it back up'] },
   ])('rejects unusable questions or duplicate choices', async (invalid) => {
     mock.create.mockResolvedValueOnce(success(invalid));
     await expect(makeNextQuestion([opening, focus], store())).rejects.toMatchObject({ code: 'AI_UNAVAILABLE' });
@@ -66,11 +83,11 @@ describe('adaptive interview', () => {
   });
 
   it.each([
-    { ...next, question: 'Which language would you' },
-    { ...next, options: [next.options[0], next.options[1], 'One heavier piece of equipment, like adjustable dumbbells or a kettlebel'] },
+    { ...modelNext, question: 'Which language would you' },
+    { ...modelNext, options: [next.options[0], next.options[1], 'One heavier piece of equipment, like adjustable dumbbells or a kettlebel'] },
   ])('repairs a possibly cut-off question or answer before returning it', async (invalid) => {
-    mock.create.mockResolvedValueOnce(success(invalid)).mockResolvedValueOnce(success(next));
-    await expect(makeNextQuestion([opening, focus], store())).resolves.toEqual(next);
+    mock.create.mockResolvedValueOnce(success(invalid)).mockResolvedValueOnce(success(modelNext));
+    await expect(makeNextQuestion([opening, focus], store())).resolves.toEqual(modelNext);
     expect(mock.create).toHaveBeenCalledTimes(2);
     expect(mock.create.mock.calls[1][0].instructions).toContain('last response was cut off');
   });
@@ -102,6 +119,21 @@ describe('adaptive interview', () => {
 });
 
 describe('bounded model generation', () => {
+  it('preserves a domain-neutral lookup for an essential resource', async () => {
+    const projectPlan = {
+      ...plan,
+      resourceBrief: {
+        title: 'Find a solder-free patch cable kit',
+        purpose: 'Make the first pedalboard build without buying a soldering iron.',
+        query: 'beginner solder free patch cable kit',
+        scope: 'anywhere',
+      },
+    };
+    mock.create.mockResolvedValueOnce(success(projectPlan));
+
+    await expect(makePlan(input, store())).resolves.toEqual(projectPlan);
+  });
+
   it('disables provider storage and SDK retries, validates output, and records actual known usage', async () => {
     const db = store(); mock.create.mockResolvedValueOnce(success(plan));
     await expect(makePlan(input, db)).resolves.toEqual(plan);

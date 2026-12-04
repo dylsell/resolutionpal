@@ -10,15 +10,20 @@ import { track } from '@/lib/client';
 import { Header, Footer } from './header';
 import { Arrow, Clock, Heart, Leaf, Spark } from './icons';
 import PlanExports from './plan-exports';
+import ResourceFinder from './resource-finder';
+import type { ResourceResult } from '@/lib/resources';
 
 export default function PlanResult() {
-  const { journey, clear, storageWarning } = useJourney();
+  const { journey, clear, update, storageWarning } = useJourney();
   const router = useRouter();
   const [status, setStatus] = useState('');
   const [manualCopy, setManualCopy] = useState('');
   if (!journey) return <><Header minimal /><main id="main-content" className="loading-shell"><Image loading="eager" src="/pal.png" alt="" width={100} height={100} /><p>Opening your next chapter…</p></main></>;
   if (!journey.plan) return <><Header minimal /><main id="main-content" className="empty-state section-container"><div className="empty-icon"><Image loading="eager" src="/pal.png" alt="Pal, ready to help you make a plan" width={160} height={160} /></div><span className="eyebrow">THERE’S ROOM FOR A FRESH START</span><h1>Your plan starts<br />with your something.</h1><p>{hasQuizDraft(journey) ? 'Your draft is right where you left it. A few more thoughtful minutes, and you’ll have a way forward.' : 'A few questions about what matters, and a little room for what comes next.'}</p><Link href="/start" className="button button-primary">{hasQuizDraft(journey) ? 'Continue my plan' : 'Make my plan'} <Arrow /></Link></main><Footer /></>;
   const { plan, intake } = journey;
+  function chooseResource(resource?: ResourceResult) {
+    update(current => current.plan ? { ...current, plan: { ...current.plan, chosenResource: resource } } : current);
+  }
   async function copyPlan() {
     const text = planAsText(plan!, intake);
     try { await navigator.clipboard.writeText(text); setStatus('Your plan is copied. Put it somewhere you’ll see it.'); setManualCopy(''); track('copy'); }
@@ -62,10 +67,28 @@ export default function PlanResult() {
           </article>
         ))}
       </div>
+      {plan.chosenResource && (
+        <div className="first-step-resource">
+          <p><strong>My first step resource</strong> <a href={plan.chosenResource.sourceUrl} target="_blank" rel="noreferrer">{plan.chosenResource.title}</a></p>
+          <button className="text-button no-print" type="button" onClick={() => chooseResource()}>Remove resource</button>
+        </div>
+      )}
+      {plan.resourceBrief && (
+        <ResourceFinder key={plan.resourceBrief.scope + plan.resourceBrief.query} brief={plan.resourceBrief}
+          selected={plan.chosenResource} onChoose={chooseResource} />
+      )}
     </section>
     <PlanExports key={intake.startDate} plan={plan} intake={intake} />
     <div className="meaning-grid"><section className="meaning-card"><span className="eyebrow"><Heart size={17} /> YOUR REASON TO COME BACK</span><h2>Why this matters.</h2><p>{plan.why}</p></section><section className="meaning-card meaning-success"><span className="eyebrow"><Spark size={17} /> SOMETHING TO WORK TOWARD</span><h2>Your version of progress.</h2><p>{plan.successMeasure}</p></section></div>
     <section className="rhythm-section"><div className="rhythm-main"><h2>Your weekly rhythm</h2><div className="routine-list">{plan.weeklyRoutine.map((routine, i) => <article key={`${routine.action}-${i}`}><span className="routine-symbol"><Leaf size={20} /></span><div><h3>{routine.action}</h3><p>{routine.frequency}</p></div><span className="routine-time">{routine.minutesPerWeek}<small>min / week</small></span></article>)}</div></div><aside className="kindness-card"><Heart size={26} /><h3>Your busy-week version</h3><p>{plan.minimumVersion}</p><div className="kindness-rule" /><strong>How to get back on track</strong><p>{plan.obstaclePlan}</p><span className="handwritten">You’re allowed to begin again.</span></aside></section>
+    {plan.practiceGuide?.length ? (
+      <section className="practice-guide" aria-labelledby="practice-guide-title">
+        <h2 id="practice-guide-title">Make it work for you</h2>
+        <div className="practice-guide-grid">
+          {plan.practiceGuide.map(({ title, detail }, index) => <article key={index}><h3>{title}</h3><p>{detail}</p></article>)}
+        </div>
+      </section>
+    ) : null}
     <section className="milestones-section"><div className="result-section-heading"><div><h2>Your first 90 days</h2></div></div><div className="milestone-grid">{plan.milestones.map((milestone, i) => <article className="milestone-card" key={milestone.day}><div className="milestone-marker"><span>{i === 2 ? <Spark size={21} /> : <Leaf size={20} />}</span><div className="milestone-line" /></div><span className="eyebrow">DAY {milestone.day} · {formatDate(addDays(intake.startDate, milestone.day), true)}</span><h3>{milestone.title}</h3><p>{milestone.detail}</p></article>)}</div></section>
     {plan.maintenance && (
       <section className="meaning-card maintenance-card" aria-labelledby="maintenance-title">

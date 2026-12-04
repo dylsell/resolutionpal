@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { postApi, RequestError, track } from '@/lib/client';
 import { addDays, formatDate, localDate, nextJanuaryFirst } from '@/lib/dates';
 import { useJourney } from '@/lib/journey';
-import { allowsWrittenAnswer, isSingleLineAnswer, QUIZ_CONVERSATION_LENGTH, QUIZ_QUESTION_COUNT, WRITTEN_ANSWER_LIMIT, WRITTEN_ANSWER_MIN_LENGTH } from '@/lib/quiz';
+import { allowsWrittenAnswer, isSingleLineAnswer, questionDimensions, QUIZ_CONVERSATION_LENGTH, QUIZ_QUESTION_COUNT, WRITTEN_ANSWER_LIMIT, WRITTEN_ANSWER_MIN_LENGTH } from '@/lib/quiz';
 import type { AdaptiveJourney, AdaptiveTurn, ResolutionPlan } from '@/lib/types';
 import { Header } from './header';
 import { Arrow, Check, Heart } from './icons';
@@ -54,7 +54,9 @@ function startChoices(savedDate: string | null) {
 }
 
 function toAnswers(turns: AdaptiveTurn[]) {
-  return turns.flatMap(({ question, answer, source }) => answer ? [{ question, answer, ...(source && { source }) }] : []);
+  return turns.flatMap(({ question, dimension, decision, answer, source }) => answer
+    ? [{ question, answer, ...(dimension && { dimension }), ...(decision && { decision }), ...(source && { source }) }]
+    : []);
 }
 
 export default function JourneyFlow() {
@@ -141,8 +143,8 @@ export default function JourneyFlow() {
       return;
     }
 
-    const { question, options } = currentQuestion;
-    const branch = [...turns.slice(0, step), { question, options, answer, ...(source && { source }) }];
+    const { question, options, dimension, decision } = currentQuestion;
+    const branch = [...turns.slice(0, step), { question, options, dimension, decision, answer, ...(source && { source }) }];
     const next = { ...quiz, turns: branch };
     if (step === QUIZ_CONVERSATION_LENGTH - 1) {
       saveQuiz({ ...next, step: step + 1 });
@@ -151,7 +153,7 @@ export default function JourneyFlow() {
 
     saveQuiz(next);
     void withRequest('question', async (signal) => {
-      const result = await postApi<{ question: Pick<AdaptiveTurn, 'question' | 'options'> }>(
+      const result = await postApi<{ question: Pick<AdaptiveTurn, 'question' | 'options' | 'dimension' | 'decision'> }>(
         '/api/question',
         { answers: toAnswers(branch), requestId: crypto.randomUUID() },
         signal,
@@ -159,6 +161,8 @@ export default function JourneyFlow() {
       if (signal.aborted) return;
       const nextQuestion = result.question;
       if (!nextQuestion || typeof nextQuestion.question !== 'string' || !Array.isArray(nextQuestion.options)
+        || (nextQuestion.dimension !== undefined && !questionDimensions.includes(nextQuestion.dimension))
+        || (nextQuestion.decision !== undefined && (typeof nextQuestion.decision !== 'string' || !nextQuestion.decision.trim()))
         || nextQuestion.options.length < 3 || nextQuestion.options.length > 4
         || !nextQuestion.options.every((option) => typeof option === 'string' && option.trim())) {
         throw new RequestError('Pal couldn’t read the next question. Try that choice again.', 'INVALID_RESPONSE');

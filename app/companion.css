@@ -440,3 +440,22 @@
   .plan-export-actions + .plan-export-note, .plan-export-status:not(:empty) { margin-top: 10px; }
   .plan-export-status { font-size: 13px; }
 }
+
+.practice-guide { margin-top: clamp(32px, 5vw, 62px); }
+.practice-guide h2 { font: 600 clamp(26px, 4vw, 38px)/1.15 var(--display); letter-spacing: -.7px; }
+.practice-guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 14px; margin-top: 16px; }
+.practice-guide article { padding: 20px; border-radius: 16px; border: 1px solid #d2c8ed; background: #f5f0ff; }
+.practice-guide h3 { font-size: 18px; line-height: 1.4; }
+.practice-guide p { margin-top: 6px; font-size: 15px; line-height: 1.6; }
+.first-step-resource { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin-top: 14px; color: var(--ink); }
+.first-step-resource strong { margin-right: 5px; }
+.first-step-resource a { text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+
+@media print {
+  .practice-guide { margin-top: 22px; }
+  .practice-guide h2 { font-size: 20pt; break-after: avoid; }
+  .practice-guide article { padding: 12px; break-inside: avoid; }
+  .practice-guide h3 { font-size: 11pt; }
+  .practice-guide p { font-size: 8pt; }
+  .first-step-resource { font-size: 9pt; }
+}

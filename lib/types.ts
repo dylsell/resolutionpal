@@ -1,3 +1,6 @@
+import type { QuestionDimension } from './quiz';
+import type { ResourceBrief, ResourceResult } from './resources';
+
 export type Intake = {
   goal: string;
   motivation: string;
@@ -22,6 +25,9 @@ export type ResolutionPlan = {
   minimumVersion: string;
   obstaclePlan: string;
   milestones: { day: 30 | 60 | 90; title: string; detail: string }[];
+  practiceGuide?: { title: string; detail: string }[];
+  resourceBrief?: ResourceBrief | null;
+  chosenResource?: ResourceResult;
   maintenance?: { checkIn: string; adjust: string };
   reflection: string;
   encouragement: string;
@@ -29,6 +35,8 @@ export type ResolutionPlan = {
 
 export type AdaptiveTurn = {
   question: string;
+  dimension?: QuestionDimension;
+  decision?: string;
   options: string[];
   answer?: string;
   source?: 'written';

@@ -109,18 +109,18 @@ describe('adaptive quiz drafts', () => {
   });
 
   it.each([
-    { index: 0, answer: 'Too early for writing', source: 'written' },
+    { index: 2, answer: 'Written response on a tap-only turn', source: 'written' },
     { index: 1, answer: 'Extra text without a source marker', source: undefined },
     { index: 1, answer: 'One line\nAnother line', source: 'written' },
     { index: 1, answer: ' '.repeat(4), source: 'written' },
   ])('keeps the finished plan even if edited quiz storage has an invalid written response ($index, $answer)', async ({ index, answer, source }) => {
     const { newJourney, readJourney } = await import('../lib/journey');
-    const turns = answeredTurns(2);
+    const turns = answeredTurns(3);
     const draft = {
       ...newJourney(),
       plan,
       adaptive: {
-        step: 1,
+        step: 2,
         turns: turns.map((turn, i) => i === index ? { ...turn, answer, source } : turn),
         minutesPerWeek: null,
         startDate: null,

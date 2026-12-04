@@ -71,6 +71,20 @@ describe('agent handoff', () => {
     expect(handoff).toContain(plan.minimumVersion);
   });
 
+  it('carries the chosen resource and tailored tips into the handoff', () => {
+    const plan = {
+      ...savedPlan,
+      chosenResource: { title: 'Saturday Sketch Room', sourceUrl: 'https://example.com/sketch' },
+      practiceGuide: [
+        { title: 'Start with the shadow', detail: 'Trace only the shadow under the mug.' },
+        { title: 'Use a soft pencil', detail: 'Keep the lines light until the shape feels right.' },
+      ],
+    };
+    const handoff = planAsAgentHandoff(plan, intake, preferences, new Date(2026, 11, 4, 10));
+    expect(handoff).toContain('MY FIRST STEP RESOURCE\nSaturday Sketch Room\nhttps://example.com/sketch');
+    expect(handoff).toContain('MAKE IT YOURS\nStart with the shadow\nTrace only the shadow under the mug.');
+  });
+
   it('still includes an expired saved plan and keeps Markdown in plan text within the reference block', () => {
     const plan = { ...savedPlan, reflection: 'Which object made me want to sketch again?\n\n~~~\n\nTry it again.' };
     const handoff = planAsAgentHandoff(plan, intake, preferences, new Date(2028, 0, 1, 10));

@@ -7,7 +7,7 @@ import { apiError, checkOrigin, createContext, readJson } from '../lib/server/ht
 import { getStore, type QuotaStore } from '../lib/server/store';
 
 const intake = { goal: 'Read more', motivation: 'I miss learning', success: 'Finish three books', baseline: 'Rarely read', obstacle: 'Phone distraction', minutesPerWeek: 30, startDate: '2026-11-01' };
-const plan = { title: 'A page at a time', resolution: 'Read a little every week', why: 'Make room to learn', successMeasure: 'Three books in 90 days', firstWeek: [{ title: 'Choose', detail: 'Choose one book', minutes: 5 }, { title: 'Prepare', detail: 'Set it next to your chair', minutes: 5 }, { title: 'Begin', detail: 'Read a chapter', minutes: 20 }], weeklyRoutine: [{ action: 'Read', frequency: 'Three times a week', minutesPerWeek: 30 }], minimumVersion: 'Read one page', obstaclePlan: 'If the phone distracts me, put it away', milestones: [{ day: 30, title: 'One book', detail: 'Reflect on your progress' }, { day: 60, title: 'Two books', detail: 'Choose what interests you' }, { day: 90, title: 'Three books', detail: 'Celebrate your progress' }], maintenance: { checkIn: 'At the start of each month, count the weeks I read.', adjust: 'Keep the current pace if it fits, or try one short session per week.' }, reflection: 'What made reading easier?', encouragement: 'A little time counts' };
+const plan = { resourceBrief: null, practiceGuide: [{ title: 'Get past the first page', detail: 'Start with a short chapter.' }, { title: 'Keep the book in reach', detail: 'Leave it on the arm of the chair.' }], title: 'A page at a time', resolution: 'Read a little every week', why: 'Make room to learn', successMeasure: 'Three books in 90 days', firstWeek: [{ title: 'Choose', detail: 'Choose one book', minutes: 5 }, { title: 'Prepare', detail: 'Set it next to your chair', minutes: 5 }, { title: 'Begin', detail: 'Read a chapter', minutes: 20 }], weeklyRoutine: [{ action: 'Read', frequency: 'Three times a week', minutesPerWeek: 30 }], minimumVersion: 'Read one page', obstaclePlan: 'If the phone distracts me, put it away', milestones: [{ day: 30, title: 'One book', detail: 'Reflect on your progress' }, { day: 60, title: 'Two books', detail: 'Choose what interests you' }, { day: 90, title: 'Three books', detail: 'Celebrate your progress' }], maintenance: { checkIn: 'At the start of each month, count the weeks I read.', adjust: 'Keep the current pace if it fits, or try one short session per week.' }, reflection: 'What made reading easier?', encouragement: 'A little time counts' };
 const stores = new Set<QuotaStore>();
 const dirs: string[] = [];
 afterEach(() => {
@@ -51,7 +51,7 @@ describe('input and generated plan contracts', () => {
     expect(planRequestSchema.safeParse({ ...commitment, answers: turns.slice(0, 6) }).success).toBe(true);
   });
 
-  it('accepts optional sentences at questions two, six, and nine in both requests', () => {
+  it('accepts a specific goal up front and short written details in later questions', () => {
     const requestId = 'e2bcdaf0-a8a5-492a-96aa-b89585db814f';
     const turns = Array.from({ length: 10 }, (_, index) => ({
       question: `Question ${index + 1}?`,
@@ -59,6 +59,7 @@ describe('input and generated plan contracts', () => {
     }));
     const written = { source: 'written' };
     const answers = turns.map((turn, index) => {
+      if (index === 0) return { ...turn, ...written, answer: 'Learn to mend a hole in my favorite sweater.' };
       if (index === 1) return { ...turn, ...written, answer: 'I want to read a chapter before dinner.' };
       if (index === 5) return { ...turn, ...written, answer: 'Tea' };
       if (index === 8) return { ...turn, ...written, answer: 'x'.repeat(240) };
@@ -72,7 +73,7 @@ describe('input and generated plan contracts', () => {
   });
 
   it.each([
-    { index: 0, answer: 'Read in the evening.' },
+    { index: 2, answer: 'Read in the evening.' },
     { index: 1, answer: '  ok  ' },
     { index: 5, answer: 'x'.repeat(241) },
     { index: 8, answer: 'After dinner.\nBefore bed.' },
@@ -114,6 +115,16 @@ describe('input and generated plan contracts', () => {
     expect(() => validatePlan(withoutMaintenance, 30)).toThrow();
     expect(() => validatePlan({ ...plan, maintenance: { ...maintenance, adjust: ' ' } }, 30)).toThrow();
     expect(validatePlan(plan, 30).maintenance).toEqual(maintenance);
+  });
+
+  it('allows an open resource query and requires two practical tips on newly generated plans', () => {
+    const resourceBrief = {
+      title: 'Find a repair kit', purpose: 'Find the two supplies you need to make the first repair.',
+      query: 'buy darning needle and wool for knit repairs', scope: 'anywhere',
+    };
+    expect(validatePlan({ ...plan, resourceBrief }, 30).resourceBrief).toEqual(resourceBrief);
+    expect(() => validatePlan({ ...plan, resourceBrief: { ...resourceBrief, query: 'https://example.com' } }, 30)).toThrow();
+    expect(() => validatePlan({ ...plan, practiceGuide: plan.practiceGuide.slice(0, 1) }, 30)).toThrow();
   });
 
   it('limits telemetry to fixed events and campaigns', () => {

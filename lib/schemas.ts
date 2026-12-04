@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { MAX_RESOURCE_QUERY_LENGTH, normalizeResourceQuery } from './resources';
 import {
-  allowsWrittenAnswer, isSingleLineAnswer, LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH,
+  allowsWrittenAnswer, isSingleLineAnswer, questionDimensions, type QuestionDimension, LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH,
   WRITTEN_ANSWER_LIMIT, WRITTEN_ANSWER_MIN_LENGTH,
 } from './quiz';
 
@@ -22,10 +23,13 @@ export const followupQuestionSchema = z.object({
 export const followupOutputSchema = z.object({ questions: z.array(followupQuestionSchema).length(2) }).strict();
 export const followupRequestSchema = z.object({ intake: intakeSchema, requestId: z.uuid() }).strict();
 
+const questionContext = {
+  question: text(180), dimension: z.enum(questionDimensions).optional(), decision: text(180).optional(),
+};
 const quizAnswerSchema = z.union([
-  z.object({ question: text(180), answer: text(100) }).strict(),
+  z.object({ ...questionContext, answer: text(100) }).strict(),
   z.object({
-    question: text(180),
+    ...questionContext,
     answer: z.string().trim().min(WRITTEN_ANSWER_MIN_LENGTH).max(WRITTEN_ANSWER_LIMIT)
       .refine(isSingleLineAnswer, 'Keep your answer on one line.'),
     source: z.literal('written'),
@@ -46,6 +50,10 @@ export const nextQuestionOutputSchema = z.object({
   question: text(150),
   options: z.array(text(QUIZ_OPTION_LIMIT)).min(3).max(4),
 }).strict();
+
+export function nextQuestionModelSchema(available: QuestionDimension[]) {
+  return z.object({ dimension: z.enum(available), decision: text(180), ...nextQuestionOutputSchema.shape }).strict();
+}
 
 const legacyPlanRequestSchema = z.object({
   intake: intakeSchema,
@@ -72,6 +80,11 @@ export const planSchema = z.object({
   weeklyRoutine: z.array(z.object({ action: text(180), frequency: text(100), minutesPerWeek: z.number().int().min(1).max(10080) }).strict()).min(1).max(5),
   minimumVersion: text(400), obstaclePlan: text(450),
   milestones: z.array(z.object({ day: z.union([z.literal(30), z.literal(60), z.literal(90)]), title: text(90), detail: text(400) }).strict()).length(3),
+  practiceGuide: z.array(z.object({ title: text(80), detail: text(320) }).strict()).length(2),
+  resourceBrief: z.object({
+    title: text(70), purpose: text(200), query: text(MAX_RESOURCE_QUERY_LENGTH).refine(query => normalizeResourceQuery(query) !== null),
+    scope: z.enum(['nearby', 'anywhere']),
+  }).strict().nullable(),
   maintenance: z.object({ checkIn: text(240), adjust: text(280) }).strict(),
   reflection: text(350), encouragement: text(250),
 }).strict();
