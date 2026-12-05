@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildReminderSchedule, calendarAsIcs } from '../lib/calendar';
+import { buildReminderSchedule, calendarAsIcs, yearCheckpointDate } from '../lib/calendar';
 import type { Intake, ResolutionPlan } from '../lib/types';
 
 const intake: Intake = {
@@ -72,6 +72,50 @@ describe('resolution reminder schedule', () => {
       endDate: '2029-02-28', kickoff: null, weekly: null, reviews: [],
     });
     expect(() => calendarAsIcs(legacyPlan, leapIntake, fridayEvening, expired)).toThrow('no upcoming reminders');
+  });
+});
+
+const yearPlan: ResolutionPlan = {
+  ...plan,
+  yearPath: {
+    stages: [
+      { throughMonth: 1, title: 'Private first project', detail: 'Try a private technique.', check: 'Check a private outcome.' },
+      { throughMonth: 6, title: 'Private midpoint', detail: 'Try a private technique.', check: 'Check a private outcome.' },
+      { throughMonth: 12, title: 'Private final review', detail: 'Try a private technique.', check: 'Check a private outcome.' },
+    ],
+  },
+};
+
+describe('reminders tailored to resolution scope', () => {
+  it('clamps stage dates, ends before the anniversary, and offers weekly reminders as an option', () => {
+    const lateMonthIntake = { ...intake, startDate: '2027-01-31' };
+    const schedule = buildReminderSchedule(yearPlan, lateMonthIntake, fridayEvening, beforeStart);
+    expect(schedule).toMatchObject({ endDate: '2028-01-31', kickoff: '2027-01-31', weekly: null });
+    expect(schedule.reviews.map(review => review.date)).toEqual(['2027-02-28', '2027-07-31', '2028-01-30']);
+    expect(yearCheckpointDate('2028-02-29', 12)).toBe('2029-02-27');
+    expect(buildReminderSchedule(yearPlan, lateMonthIntake, { ...fridayEvening, includeWeekly: true }, beforeStart).weekly)
+      .toEqual({ date: '2027-02-05', count: 52 });
+  });
+
+  it('keeps only upcoming annual checkpoints and writes generic event details', () => {
+    const today = new Date(2027, 6, 30);
+    const lateMonthIntake = { ...intake, startDate: '2027-01-31' };
+    const ics = calendarAsIcs(yearPlan, lateMonthIntake, fridayEvening, today);
+    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(2);
+    expect(ics).toContain('DTSTART;VALUE=DATE:20270731\r\n');
+    expect(ics).toContain('DTSTART;VALUE=DATE:20280130\r\n');
+    expect(ics).toContain('Resolution Pal: Month 12 checkpoint');
+    expect(ics).not.toMatch(/RRULE|Monthly review|Day 60|Private first project|private technique|private outcome/);
+  });
+
+  it('writes a single kickoff for a finite goal even when weekly reminders are selected', () => {
+    const finitePlan = { ...plan, yearPath: null };
+    const preferences = { ...fridayEvening, includeWeekly: true };
+    const ics = calendarAsIcs(finitePlan, intake, preferences, beforeStart);
+    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(1);
+    expect(ics).toContain('DTSTART;VALUE=DATE:20270101\r\n');
+    expect(ics).not.toMatch(/RRULE|check-in|Monthly review/);
+    expect(() => calendarAsIcs(finitePlan, intake, preferences, new Date(2027, 0, 2))).toThrow('no upcoming reminders');
   });
 });
 

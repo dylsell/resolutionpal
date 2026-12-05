@@ -1,7 +1,7 @@
 import type { PlanClarification } from './types';
 
 export const questionDimensions = [
-  'outcome', 'personal_value', 'enjoyment', 'experience', 'resources', 'method',
+  'outcome', 'horizon', 'personal_value', 'enjoyment', 'experience', 'resources', 'method',
   'setting', 'cue', 'friction', 'recovery', 'support', 'progress', 'adaptation',
 ] as const;
 

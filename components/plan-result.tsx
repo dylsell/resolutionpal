@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { hasQuizDraft, useJourney } from '@/lib/journey';
 import { addDays, formatDate } from '@/lib/dates';
+import { yearCheckpointDate } from '@/lib/calendar';
 import { setFirstWeekProgress } from '@/lib/first-week';
 import { planAsText } from '@/lib/export';
 import { track } from '@/lib/client';
@@ -23,7 +24,8 @@ export default function PlanResult() {
   if (!journey) return <><Header minimal /><main id="main-content" className="loading-shell"><Image loading="eager" src="/pal.png" alt="" width={100} height={100} /><p>Opening your next chapter…</p></main></>;
   if (!journey.plan) return <><Header minimal /><main id="main-content" className="empty-state section-container"><div className="empty-icon"><Image loading="eager" src="/pal.png" alt="Pal, ready to help you make a plan" width={160} height={160} /></div><span className="eyebrow">THERE’S ROOM FOR A FRESH START</span><h1>Your plan starts<br />with your something.</h1><p>{hasQuizDraft(journey) ? 'Your draft is right where you left it. A few more thoughtful minutes, and you’ll have a way forward.' : 'A few questions about what matters, and a little room for what comes next.'}</p><Link href="/start" className="button button-primary">{hasQuizDraft(journey) ? 'Continue my plan' : 'Make my plan'} <Arrow /></Link></main><Footer /></>;
   const { plan, intake } = journey;
-  const { resourceBrief, chosenResource, firstSession } = plan;
+  const { resourceBrief, chosenResource, firstSession, yearPath } = plan;
+  const finitePlan = yearPath === null;
   const resourceIndex = resourceBrief?.actionIndex ?? 0;
   const completed = plan.firstWeekProgress?.completed ?? [];
   const firstPracticeIndex = plan.firstWeek.findIndex(action => action.kind === 'practice');
@@ -128,9 +130,34 @@ export default function PlanResult() {
         ))}
       </div>
     </section>
+    {yearPath && (
+      <section className="year-path" aria-labelledby="year-path-title">
+        <h2 id="year-path-title">Your year ahead</h2>
+        <p>Use each checkpoint to decide what to keep or change.</p>
+        <ol className="year-path-grid" role="list">
+          {yearPath.stages.map((stage, index) => {
+            const fromMonth = index === 0 ? 1 : yearPath.stages[index - 1].throughMonth + 1;
+            const monthLabel = fromMonth === stage.throughMonth
+              ? 'Month ' + fromMonth
+              : 'Months ' + fromMonth + '–' + stage.throughMonth;
+            return (
+              <li key={stage.throughMonth} className="year-path-stage">
+                <p className="year-path-months">{monthLabel}</p>
+                <h3>{stage.title}</h3>
+                <p>{stage.detail}</p>
+                <p className="year-path-check">
+                  <strong>Check in {formatDate(yearCheckpointDate(intake.startDate, stage.throughMonth), true)}</strong>
+                  {stage.check}
+                </p>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    )}
     <PlanExports key={intake.startDate} plan={plan} intake={intake} />
     <div className="meaning-grid"><section className="meaning-card"><span className="eyebrow"><Heart size={17} /> YOUR REASON TO COME BACK</span><h2>Why this matters.</h2><p>{plan.why}</p></section><section className="meaning-card meaning-success"><span className="eyebrow"><Spark size={17} /> SOMETHING TO WORK TOWARD</span><h2>Your version of progress.</h2><p>{plan.successMeasure}</p></section></div>
-    <section className="rhythm-section"><div className="rhythm-main"><h2>Your weekly rhythm</h2><div className="routine-list">{plan.weeklyRoutine.map((routine, i) => <article key={`${routine.action}-${i}`}><span className="routine-symbol"><Leaf size={20} /></span><div><h3>{routine.action}</h3><p>{routine.frequency}</p></div><span className="routine-time">{routine.minutesPerWeek}<small>min / week</small></span></article>)}</div></div><aside className="kindness-card"><Heart size={26} /><h3>Your busy-week version</h3><p>{plan.minimumVersion}</p><div className="kindness-rule" /><strong>How to get back on track</strong><p>{plan.obstaclePlan}</p><span className="handwritten">You’re allowed to begin again.</span></aside></section>
+    <section className="rhythm-section"><div className="rhythm-main"><h2>{finitePlan ? 'How to finish' : 'Your weekly rhythm'}</h2><div className="routine-list">{plan.weeklyRoutine.map((routine, i) => <article key={`${routine.action}-${i}`}><span className="routine-symbol"><Leaf size={20} /></span><div><h3>{routine.action}</h3><p>{routine.frequency}</p></div><span className="routine-time">{routine.minutesPerWeek}<small>{finitePlan ? 'min' : 'min / week'}</small></span></article>)}</div></div><aside className="kindness-card"><Heart size={26} /><h3>{finitePlan ? 'Your smaller version' : 'Your busy-week version'}</h3><p>{plan.minimumVersion}</p><div className="kindness-rule" /><strong>How to get back on track</strong><p>{plan.obstaclePlan}</p><span className="handwritten">You’re allowed to begin again.</span></aside></section>
     {!firstSession && plan.practiceGuide?.length ? (
       <section className="practice-guide" aria-labelledby="practice-guide-title">
         <h2 id="practice-guide-title">Make it work for you</h2>
@@ -139,21 +166,34 @@ export default function PlanResult() {
         </div>
       </section>
     ) : null}
-    <section className="milestones-section"><div className="result-section-heading"><div><h2>Your first 90 days</h2></div></div><div className="milestone-grid">{plan.milestones.map((milestone, i) => <article className="milestone-card" key={milestone.day}><div className="milestone-marker"><span>{i === 2 ? <Spark size={21} /> : <Leaf size={20} />}</span><div className="milestone-line" /></div><span className="eyebrow">DAY {milestone.day} · {formatDate(addDays(intake.startDate, milestone.day), true)}</span><h3>{milestone.title}</h3><p>{milestone.detail}</p></article>)}</div></section>
-    {plan.maintenance && (
-      <section className="meaning-card maintenance-card" aria-labelledby="maintenance-title">
-        <h2 id="maintenance-title">After day 90</h2>
-        <dl>
-          <div>
-            <dt>When to check in</dt>
-            <dd>{plan.maintenance.checkIn}</dd>
+    {yearPath === undefined && (
+      <>
+        <section className="milestones-section">
+          <div className="result-section-heading"><div><h2>Your first 90 days</h2></div></div>
+          <div className="milestone-grid">
+            {plan.milestones.map((milestone, i) => (
+              <article key={milestone.day} className="milestone-card">
+                <div className="milestone-marker">
+                  <span>{i === 2 ? <Spark size={21} /> : <Leaf size={21} />}</span>
+                  <div className="milestone-line" />
+                </div>
+                <span className="eyebrow">DAY {milestone.day} · {formatDate(addDays(intake.startDate, milestone.day), true)}</span>
+                <h3>{milestone.title}</h3>
+                <p>{milestone.detail}</p>
+              </article>
+            ))}
           </div>
-          <div>
-            <dt>What to do next</dt>
-            <dd>{plan.maintenance.adjust}</dd>
-          </div>
-        </dl>
-      </section>
+        </section>
+        {plan.maintenance && (
+          <section className="meaning-card maintenance-card" aria-labelledby="maintenance-title">
+            <h2 id="maintenance-title">After day 90</h2>
+            <dl>
+              <div><dt>When to check in</dt><dd>{plan.maintenance.checkIn}</dd></div>
+              <div><dt>What to do next</dt><dd>{plan.maintenance.adjust}</dd></div>
+            </dl>
+          </section>
+        )}
+      </>
     )}
     <section className="reflection-section"><span className="eyebrow">A QUESTION TO KEEP CLOSE</span><h2>“{plan.reflection.replace(/^['“]|['”]$/g, '')}”</h2><p>Come back to this when you’re ready to check in with yourself.</p></section>
     <section className="encouragement"><Image src="/pal.png" width={86} height={86} alt="Pal, your little planning companion" /><div><span className="eyebrow">A LITTLE NOTE FROM YOUR PAL</span><p>{plan.encouragement}</p></div></section>

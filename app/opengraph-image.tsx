@@ -15,7 +15,7 @@ export default async function Image() {
         <div style={{ display: 'flex', fontSize: 76, lineHeight: 1.04, letterSpacing: -4, marginTop: 42, maxWidth: 620 }}>Big hopes. A doable plan. A Pal by your side.</div>
         <div style={{ display: 'flex', marginTop: 27, fontSize: 24, color: '#656171', maxWidth: 570 }}>A resolution that fits your real life.</div>
         <div style={{ display: 'flex', marginTop: 'auto', gap: 12, fontSize: 19 }}>
-          <span style={{ padding: '12px 20px', background: '#d6c2ff', borderRadius: 30 }}>Your first week + next 90 days</span>
+          <span style={{ padding: '12px 20px', background: '#d6c2ff', borderRadius: 30 }}>Your first week + year ahead</span>
           <span style={{ padding: '12px 20px', background: '#cdebdc', borderRadius: 30 }}>Free · No signup</span>
         </div>
       </div>

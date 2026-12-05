@@ -96,6 +96,14 @@ function validSaved(value: unknown): value is SavedJourney {
         || typeof session.adjustIf.change !== 'string' || !session.adjustIf.change.trim() || session.adjustIf.change.length > 180
         || !p.firstWeek.some(action => action?.kind === 'practice')) return false;
     }
+    if (p.yearPath !== undefined && p.yearPath !== null) {
+      const { stages } = p.yearPath;
+      if (!Array.isArray(stages) || stages.length < 2 || stages.length > 12
+        || stages.at(-1)?.throughMonth !== 12
+        || !stages.every((stage, index) => stage && Number.isInteger(stage.throughMonth)
+          && stage.throughMonth > (stages[index - 1]?.throughMonth ?? 0) && stage.throughMonth <= 12
+          && [stage.title, stage.detail, stage.check].every(value => typeof value === 'string' && !!value.trim()))) return false;
+    }
     if (p.practiceGuide !== undefined && (!Array.isArray(p.practiceGuide) || p.practiceGuide.length !== 2
       || !p.practiceGuide.every(tip => tip && typeof tip.title === 'string' && typeof tip.detail === 'string'))) return false;
     if (p.maintenance !== undefined && (!p.maintenance

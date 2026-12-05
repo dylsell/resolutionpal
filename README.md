@@ -1,6 +1,6 @@
 # Resolution Pal
 
-Turn one meaningful resolution into a realistic first week, a 90-day start, and a simple way to adjust it through the year. The 12-question quiz adapts to what a person says. Tap an answer or use your own words when useful. Finished plans put the next action first and let visitors record their progress in the browser. New plans include a personalized walkthrough of the first practice session, a way to find any resource that would unblock the first step, calendar reminders, and a Markdown handoff. No account is required.
+Turn one meaningful resolution into a realistic first week and, for an ongoing goal, an adjustable path for the whole year. The 12-question quiz adapts to what a person says. Tap an answer or use your own words when useful. Finished plans put the next action first and let visitors record their progress in the browser. New plans include a personalized walkthrough of the first practice session, a way to find any resource that would unblock the first step, calendar reminders, and a Markdown handoff. No account is required.
 
 The 2026 rebuild is live at [resolutionpal.com](https://resolutionpal.com). It uses Next.js, TypeScript, React, Tailwind, and the OpenAI Responses API. Production deploys from `rebuild-2026` to a dedicated Render Node service. The original Flask implementation remains in Git history, and its replaced service is suspended.
 

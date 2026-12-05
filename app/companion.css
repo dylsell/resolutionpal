@@ -522,3 +522,41 @@
   .action-completion button { min-height: 44px; font-size: 14px; }
   .action-card:target { outline: 2px solid var(--lilac-dark); outline-offset: 3px; }
 }
+
+.year-path { margin-top: clamp(30px, 5vw, 60px); }
+.year-path h2 { font: 600 clamp(26px, 4vw, 38px)/1.15 var(--display); letter-spacing: -.7px; }
+.year-path > p { margin-top: 8px; color: var(--muted); }
+.year-path-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 14px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.year-path-stage {
+  min-width: 0;
+  padding: clamp(14px, 2.5vw, 20px);
+  border: 1px solid #d2c8ed;
+  border-radius: 16px;
+  background: #f5f0ff;
+  overflow-wrap: anywhere;
+}
+.year-path-months { color: var(--lilac-dark); font-size: 13px; font-weight: 700; }
+.year-path-stage h3 { margin: 5px 0 8px; font: 600 21px/1.25 var(--display); }
+.year-path-stage > p:not(.year-path-months) { font-size: 15px; }
+.year-path-check { margin-top: 10px; padding-top: 8px; border-top: 1px solid #d2c8ed; }
+.year-path-check strong { display: block; margin-bottom: 2px; }
+
+@media print {
+  .year-path { margin-top: 24px; }
+  .year-path h2 { font-size: 20pt; break-after: avoid; }
+  .year-path > p { font-size: 8pt; break-after: avoid; }
+  .year-path-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 9px; }
+  .year-path-stage { padding: 10px; break-inside: avoid; }
+  .year-path-months { font-size: 7pt; }
+  .year-path-stage h3 { font-size: 11pt; }
+  .year-path-stage > p:not(.year-path-months) { font-size: 8pt; }
+  .year-path-check { margin-top: 6px; padding-top: 4px; }
+}

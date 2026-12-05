@@ -25,11 +25,15 @@ export default function PlanExports({ plan, intake }: { plan: ResolutionPlan; in
   const [weekday, setWeekday] = useState(() => new Date(`${intake.startDate}T00:00:00Z`).getUTCDay());
   const [selectedTime, setSelectedTime] = useState(suggestedTime);
   const [status, setStatus] = useState('');
-  const preferences = { weekday, time: selectedTime || suggestedTime };
+  const [includeWeekly, setIncludeWeekly] = useState(false);
+  const finite = plan.yearPath === null;
+  const annual = Boolean(plan.yearPath);
+  const preferences = { weekday, time: selectedTime || suggestedTime, includeWeekly: annual ? includeWeekly : undefined };
   const timeLabel = timeFormat.format(new Date(`2000-01-01T${preferences.time}:00Z`));
   const now = new Date();
   const { endDate, kickoff, weekly, reviews } = buildReminderSchedule(plan, intake, preferences, now);
-  const planYearIsOpen = localDate(now) < endDate;
+  const planYearIsOpen = !finite && localDate(now) < endDate;
+  const showWeeklyFields = planYearIsOpen && (!annual || includeWeekly);
   const hasCalendarDates = Boolean(kickoff || weekly || reviews.length);
 
   function downloadCalendar() {
@@ -53,8 +57,24 @@ export default function PlanExports({ plan, intake }: { plan: ResolutionPlan; in
   return (
     <section className="plan-exports no-print" aria-labelledby="plan-exports-title">
       <h2 id="plan-exports-title">Keep your plan on track</h2>
-      <p>Bring reminders into your calendar, or give an agent your plan and a schedule to review with you.</p>
-      {planYearIsOpen && (
+      <p>{finite
+        ? 'Add a kickoff to your calendar, or give an agent your plan to help you finish.'
+        : annual
+          ? 'Put your year’s checkpoints on your calendar, or give an agent your plan and schedule.'
+          : 'Bring reminders into your calendar, or give an agent your plan and a schedule to review with you.'}</p>
+      {annual && planYearIsOpen && (
+        <div className="plan-export-actions">
+          <label>
+            <input
+              type="checkbox"
+              checked={includeWeekly}
+              onChange={event => { setIncludeWeekly(event.currentTarget.checked); setStatus(''); }}
+            />{' '}
+            Include a weekly check-in
+          </label>
+        </div>
+      )}
+      {showWeeklyFields && (
         <div className="plan-export-fields">
           <label>
             Weekly reminder day
@@ -73,12 +93,13 @@ export default function PlanExports({ plan, intake }: { plan: ResolutionPlan; in
         {weekly && (
           <p><strong>First weekly reminder</strong> {formatDate(weekly.date)} at {timeLabel} · {weekly.count} in total</p>
         )}
-        {!weekly && planYearIsOpen && <p>Try another day or time to see if a weekly reminder fits before your plan year ends.</p>}
+        {!weekly && showWeeklyFields && <p>Try another day or time to see if a weekly reminder fits before your plan year ends.</p>}
         {kickoff && <p><strong>Plan start</strong> {formatDate(kickoff, true)} · all day</p>}
         {reviews.length > 0 && (
-          <p><strong>Next all-day review</strong> {formatDate(reviews[0].date, true)} · {reviews.length} in total</p>
+          <p><strong>{annual ? 'Next all-day checkpoint' : 'Next all-day review'}</strong> {formatDate(reviews[0].date, true)} · {reviews.length} in total</p>
         )}
-        {!planYearIsOpen && <p>No reminders remain in this plan’s first year. The agent handoff is still available.</p>}
+        {finite && !kickoff && <p>Your kickoff date has passed. You can still share the agent handoff.</p>}
+        {!finite && !planYearIsOpen && <p>No reminders remain in this plan’s first year. The agent handoff is still available.</p>}
       </div>
       <div className="plan-export-actions">
         {hasCalendarDates && <button className="button plan-export-calendar" type="button" onClick={downloadCalendar}>Download calendar (.ics)</button>}

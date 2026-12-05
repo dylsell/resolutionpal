@@ -32,6 +32,15 @@ export type FirstSession = {
   adjustIf: { signal: string; change: string };
 };
 
+export type YearStage = {
+  throughMonth: number;
+  title: string;
+  detail: string;
+  check: string;
+};
+
+export type YearPath = { stages: YearStage[] };
+
 export type ResolutionPlan = {
   title: string;
   resolution: string;
@@ -44,6 +53,7 @@ export type ResolutionPlan = {
   obstaclePlan: string;
   milestones: { day: 30 | 60 | 90; title: string; detail: string }[];
   firstSession?: FirstSession;
+  yearPath?: YearPath | null;
   practiceGuide?: { title: string; detail: string }[];
   resourceBrief?: ResourceBrief | null;
   chosenResource?: ResourceResult;

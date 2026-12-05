@@ -36,8 +36,17 @@ const plan = {
   title: 'A page at a time', resolution: 'Read a little every week', why: 'Make room to learn', successMeasure: 'Three books in 90 days', firstWeek: [{ kind: 'prepare', title: 'Choose', detail: 'Choose one book you already own', minutes: 5 }, { kind: 'prepare', title: 'Prepare', detail: 'Set it next to your chair', minutes: 5 }, { kind: 'practice', title: 'Begin', detail: 'Read a chapter', minutes: 20 }], weeklyRoutine: [{ action: 'Read', frequency: 'Three times a week', minutesPerWeek: 30 }], minimumVersion: 'Read one page', obstaclePlan: 'If the phone distracts me, put it away', milestones: [{ day: 30, title: 'One book', detail: 'Reflect on your progress' }, { day: 60, title: 'Two books', detail: 'Choose what interests you' }, { day: 90, title: 'Three books', detail: 'Celebrate your progress' }], maintenance: { checkIn: 'At the start of each month, count the weeks I read.', adjust: 'Keep the current pace if it fits, or try one short session per week.' }, reflection: 'What made reading easier?', encouragement: 'A little time counts',
 };
 const { practiceGuide, ...commonPlan } = plan;
+const yearlyScope = { scope: 'year', scopeEvidence: null };
 const coachedPlan = {
   ...commonPlan,
+  yearPath: {
+    stages: [
+      { throughMonth: 3, title: 'Start reading', detail: 'Finish the book you already own.', check: 'Notice which pages you kept coming back to.' },
+      { throughMonth: 6, title: 'Choose what draws you in', detail: 'Start a book by a writer you enjoyed.', check: 'Keep the cue if it still works.' },
+      { throughMonth: 9, title: 'Try a different short book', detail: 'Pick a collection if whole novels are hard to fit.', check: 'See whether shorter chapters make it easier to return.' },
+      { throughMonth: 12, title: 'Choose what to keep', detail: 'Keep the reading time or move it to another cue.', check: 'Look back at what you finished and enjoyed.' },
+    ],
+  },
   weeklyRoutine: commonPlan.weeklyRoutine.map(action => ({ ...action, sessionsPerWeek: 3, minutesPerSession: 10 })),
   firstSession: {
     steps: ['Read a page and circle one possible clue.', 'State one reason it might matter before turning the page.'],
@@ -68,7 +77,7 @@ describe('adaptive interview', () => {
   };
   const next = { question: 'Where are you starting with a new language?', options: ['Brand new', 'I know a few phrases', 'I want to pick it back up'] };
   const modelNext = { ...next, dimension: 'experience' as const, decision: 'Choose a first practice exercise at the right experience level.' };
-  const grounded = { targetEvidence: 'German', appeal: 'not_relevant', appealEvidence: null, starterAccess: 'not_needed' };
+  const grounded = { targetEvidence: 'German', appeal: 'not_relevant', appealEvidence: null, scopeNeedsChoice: false, starterAccess: 'not_needed' };
   const modelOutput = { ...grounded, ...modelNext };
 
   it('carries the full transcript and decision notes through to the next round', async () => {
@@ -97,7 +106,7 @@ describe('adaptive interview', () => {
       options: ['A little reading nook', 'A wind-up model', 'A small wooden lamp'],
       decision: 'Identify the object the project will make.',
     };
-    const unresolved = { targetEvidence: null, appeal: 'unknown', appealEvidence: null, starterAccess: 'not_needed' };
+    const unresolved = { targetEvidence: null, appeal: 'unknown', appealEvidence: null, scopeNeedsChoice: false, starterAccess: 'not_needed' };
     mock.create.mockResolvedValueOnce(success({ ...modelOutput, ...unresolved })).mockResolvedValueOnce(success({ ...project, ...unresolved }));
     await expect(makeNextQuestion([opening, method], store())).resolves.toEqual(project);
     expect(mock.create.mock.calls[1][0].instructions).toContain('Use outcome for an unspecified activity');
@@ -111,7 +120,7 @@ describe('adaptive interview', () => {
       options: ['A mossy forest hideaway', 'A warm bookshop', 'A space station library'],
       decision: 'Choose a subject and mood to narrow the project.',
     };
-    const needTaste = { targetEvidence: 'reading nook', appeal: 'unknown', appealEvidence: null, starterAccess: 'not_needed' };
+    const needTaste = { targetEvidence: 'reading nook', appeal: 'unknown', appealEvidence: null, scopeNeedsChoice: false, starterAccess: 'not_needed' };
     mock.create.mockResolvedValueOnce(success({ ...modelOutput, ...needTaste })).mockResolvedValueOnce(success({ ...taste, ...needTaste }));
     await expect(makeNextQuestion([opening, answer], store())).resolves.toEqual(taste);
   });
@@ -127,9 +136,28 @@ describe('adaptive interview', () => {
       question: 'Where are you with the kit?',
       options: ['I already have one', 'Help me choose and buy one', 'I can borrow one'],
     };
-    const state = { targetEvidence: 'A miniature library', appeal: 'known', appealEvidence: 'dark, wood-panelled library', starterAccess: 'unknown' };
+    const state = { targetEvidence: 'A miniature library', appeal: 'known', appealEvidence: 'dark, wood-panelled library', scopeNeedsChoice: false, starterAccess: 'unknown' };
     mock.create.mockResolvedValueOnce(success({ ...modelOutput, ...state })).mockResolvedValueOnce(success({ ...starter, ...state }));
     await expect(makeNextQuestion(answers, store())).resolves.toEqual(starter);
+  });
+
+  it('separates the first project from the length and rhythm of the resolution', async () => {
+    const answers = [
+      { question: 'What would you like to make room for?', answer: 'Make something' },
+      { question: 'What would you like to make first?', answer: 'A tiny wheeled robot', dimension: 'outcome' as const },
+      { question: 'What appeals to you?', answer: 'Making it move with a simple mechanism', dimension: 'enjoyment' as const },
+    ];
+    const state = {
+      targetEvidence: 'A tiny wheeled robot', appeal: 'known', appealEvidence: 'a simple mechanism',
+      scopeNeedsChoice: true, starterAccess: 'unknown',
+    };
+    const horizon = {
+      dimension: 'horizon', decision: 'Learn whether this is one project or the start of a series.',
+      question: 'How much would you like to make this year?',
+      options: ['Finish this one robot', 'Build something every two months', 'Keep tinkering each week'],
+    };
+    mock.create.mockResolvedValueOnce(success({ ...modelOutput, ...state })).mockResolvedValueOnce(success({ ...horizon, ...state }));
+    await expect(makeNextQuestion(answers, store())).resolves.toEqual(horizon);
   });
 
   it('requires quoted evidence to come from a selected answer', async () => {
@@ -215,7 +243,7 @@ describe('bounded model generation', () => {
       question: 'What would you like to make first?',
       options: ['A set of illustrated postcards', 'A short photo zine', 'A decorated tote bag'],
     };
-    mock.create.mockResolvedValueOnce(success({ clarification, plan: null, starterAccess: 'not_needed', resourceEvidence: null }));
+    mock.create.mockResolvedValueOnce(success({ ...yearlyScope, clarification, plan: null, starterAccess: 'not_needed', resourceEvidence: null }));
     await expect(makePlanResult(quiz, db)).resolves.toEqual({ clarification });
     expect(mock.create).toHaveBeenCalledTimes(1);
 
@@ -230,7 +258,7 @@ describe('bounded model generation', () => {
         adjustIf: { signal: 'The outline keeps running past the edge.', change: 'Block out the shape with a smaller rectangle and start inside it.' },
       },
     };
-    mock.create.mockResolvedValueOnce(success({ plan: withModelRecipe(postCardPlan), clarification: null, starterAccess: 'not_needed', resourceEvidence: null }));
+    mock.create.mockResolvedValueOnce(success({ ...yearlyScope, plan: withModelRecipe(postCardPlan), clarification: null, starterAccess: 'not_needed', resourceEvidence: null }));
     await expect(makePlanResult(quiz, db, chosen)).resolves.toEqual({ plan: postCardPlan });
     expect(JSON.parse(mock.create.mock.calls[1][0].input)).toMatchObject({ clarification: chosen });
     expect(mock.create).toHaveBeenCalledTimes(2);
@@ -256,10 +284,25 @@ describe('bounded model generation', () => {
       },
       resourceBrief,
     };
-    const audit = { starterAccess: 'need_to_find', resourceEvidence: null, clarification: null };
+    const audit = { ...yearlyScope, starterAccess: 'need_to_find', resourceEvidence: null, clarification: null };
     mock.create.mockResolvedValueOnce(success({ ...audit, plan: withModelRecipe(coachedPlan) })).mockResolvedValueOnce(success({ ...audit, plan: withModelRecipe(validPlan) }));
     await expect(makePlanResult(quiz, store())).resolves.toEqual({ plan: validPlan });
     expect(mock.create.mock.calls[1][0].instructions).toContain('matching resourceBrief');
+  });
+
+  it('accepts a confirmed inventory whose quote adds an ownership prefix', async () => {
+    const quiz = {
+      answers: [{ question: 'What supplies do you already own?', answer: 'Scrap card and washable paint' }],
+      minutesPerWeek: 30, startDate: '2027-01-01',
+    };
+    const envelope = { ...yearlyScope, starterAccess: 'available', clarification: null, plan: withModelRecipe(coachedPlan) };
+    mock.create
+      .mockResolvedValueOnce(success({ ...envelope, resourceEvidence: 'I have poster board and a hot glue gun' }))
+      .mockResolvedValueOnce(success({ ...envelope, resourceEvidence: 'I have scrap card and washable paint' }));
+
+    await expect(makePlanResult(quiz, store())).resolves.toEqual({ plan: coachedPlan });
+    expect(mock.create).toHaveBeenCalledTimes(2);
+    expect(mock.create.mock.calls[1][0].instructions).toContain('exact, contiguous phrase');
   });
 
   it.each([
@@ -270,7 +313,7 @@ describe('bounded model generation', () => {
       answers: [{ question: 'What do you want to read?', answer: 'A mystery already on my shelf' }],
       minutesPerWeek: 30, startDate: '2027-01-01',
     };
-    const envelope = { starterAccess: 'not_needed', resourceEvidence: null, clarification: null };
+    const envelope = { ...yearlyScope, starterAccess: 'not_needed', resourceEvidence: null, clarification: null };
     mock.create
       .mockResolvedValueOnce(success({ ...envelope, plan: withModelRecipe({ ...coachedPlan, firstSession: { ...coachedPlan.firstSession, steps } }) }))
       .mockResolvedValueOnce(success({ ...envelope, plan: withModelRecipe(coachedPlan) }));
@@ -286,7 +329,7 @@ describe('bounded model generation', () => {
       minutesPerWeek: 30, startDate: '2027-01-01',
     };
     const routine = coachedPlan.weeklyRoutine[0];
-    const envelope = { starterAccess: 'not_needed', resourceEvidence: null, clarification: null };
+    const envelope = { ...yearlyScope, starterAccess: 'not_needed', resourceEvidence: null, clarification: null };
     mock.create
       .mockResolvedValueOnce(success({ ...envelope, plan: withModelRecipe({
         ...coachedPlan, weeklyRoutine: [{ ...routine, minutesPerWeek: 20, minutesPerSession: 15 }],
@@ -306,7 +349,7 @@ describe('bounded model generation', () => {
       minutesPerWeek: 30, startDate: '2027-01-01',
     };
     const readingPlan = { ...coachedPlan, firstWeek: [{ ...coachedPlan.firstWeek[2], minutes: 10 }] };
-    const envelope = { starterAccess: 'not_needed', resourceEvidence: null, clarification: null };
+    const envelope = { ...yearlyScope, starterAccess: 'not_needed', resourceEvidence: null, clarification: null };
     mock.create
       .mockResolvedValueOnce(success({ ...envelope, plan: withModelRecipe(readingPlan, 11) }))
       .mockResolvedValueOnce(success({ ...envelope, plan: withModelRecipe(readingPlan, 10) }));
@@ -319,6 +362,109 @@ describe('bounded model generation', () => {
     });
     expect(mock.create).toHaveBeenCalledTimes(2);
     expect(mock.create.mock.calls[1][0].instructions).toContain('time-based finish cannot exceed');
+  });
+
+  it('keeps a first project choice separate from an explicitly chosen annual series', async () => {
+    const quiz = {
+      answers: [
+        { question: 'What would you like to make?', answer: 'A year of small builds' },
+        { question: 'What would you make first?', answer: 'A tiny wheeled robot' },
+        { question: 'What pace would feel meaningful?', answer: 'One finished build every two months' },
+      ],
+      minutesPerWeek: 30, startDate: '2027-01-01',
+    };
+    const projectTitles = [
+      'A tiny wheeled robot', 'A marker-drawing attachment', 'A cardboard gear train',
+      'A small ramp and test course', 'A marble counter', 'Revisit the favorite build',
+    ];
+    const annualPlan = {
+      ...coachedPlan,
+      title: 'A year of small builds',
+      yearPath: { stages: projectTitles.map((title, index) => ({
+        throughMonth: 2 * (index + 1), title,
+        detail: 'Try one small variation before using more supplies.',
+        check: 'See whether the build works twice with the materials already available.',
+      })) },
+    };
+    const envelope = { starterAccess: 'not_needed', resourceEvidence: null, clarification: null };
+    mock.create
+      .mockResolvedValueOnce(success({
+        ...envelope, scope: 'one_off', scopeEvidence: 'A tiny wheeled robot',
+        plan: withModelRecipe({ ...annualPlan, yearPath: null }),
+      }))
+      .mockResolvedValueOnce(success({ ...envelope, ...yearlyScope, plan: withModelRecipe(annualPlan) }));
+
+    await expect(makePlanResult(quiz, store())).resolves.toEqual({ plan: annualPlan });
+    expect(mock.create).toHaveBeenCalledTimes(2);
+    expect(mock.create.mock.calls[1][0].instructions).toContain('Keep the annual aim distinct from the first practice');
+  });
+
+  it.each([
+    {
+      question: 'What would you like to do?', answer: 'Finish my library book once, then stop',
+      evidence: 'once, then stop', source: 'written' as const,
+    },
+    {
+      question: 'How far do you want to take the project?', answer: 'Finish this one project and stop',
+      evidence: 'Finish this one project and stop', dimension: 'horizon' as const,
+    },
+  ])('accepts a finite plan with an explicit boundary in a selected answer', async ({ evidence, ...turn }) => {
+    const quiz = { answers: [turn], minutesPerWeek: 30, startDate: '2027-01-01' };
+    const finitePlan = { ...coachedPlan, yearPath: null };
+    mock.create.mockResolvedValueOnce(success({
+      scope: 'one_off', scopeEvidence: evidence, starterAccess: 'not_needed', resourceEvidence: null,
+      clarification: null, plan: withModelRecipe(finitePlan),
+    }));
+
+    await expect(makePlanResult(quiz, store())).resolves.toEqual({ plan: finitePlan });
+    expect(mock.create).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [3, 9, 6, 12],
+    [3, 6, 9, 11],
+  ])('repairs a year path with invalid stage months %s, %s, %s, %s', async (...months) => {
+    const quiz = {
+      answers: [{ question: 'What do you want to do?', answer: 'Read mysteries this year' }],
+      minutesPerWeek: 30, startDate: '2027-01-01',
+    };
+    const badYearPath = {
+      stages: coachedPlan.yearPath.stages.map((stage, index) => ({ ...stage, throughMonth: months[index] })),
+    };
+    const envelope = { ...yearlyScope, starterAccess: 'not_needed', resourceEvidence: null, clarification: null };
+    mock.create
+      .mockResolvedValueOnce(success({ ...envelope, plan: withModelRecipe({ ...coachedPlan, yearPath: badYearPath }) }))
+      .mockResolvedValueOnce(success({ ...envelope, plan: withModelRecipe(coachedPlan) }));
+
+    await expect(makePlanResult(quiz, store())).resolves.toEqual({ plan: coachedPlan });
+    expect(mock.create).toHaveBeenCalledTimes(2);
+    expect(mock.create.mock.calls[1][0].instructions).toContain('Month 12 last');
+  });
+
+  it('repairs a valid roadmap that misses the selected project cadence', async () => {
+    const quiz = {
+      answers: [
+        { question: 'What would you make first?', answer: 'A tiny wheeled robot' },
+        { question: 'How often would you like to finish a project?', answer: 'One project every two months', dimension: 'horizon' as const },
+      ],
+      minutesPerWeek: 30, startDate: '2027-01-01',
+    };
+    const titles = ['Wheeled robot', 'Crank puppet', 'Marble gate', 'Wind-up fan', 'Cam sculpture', 'Sorting machine'];
+    const plan = {
+      ...coachedPlan,
+      yearPath: { stages: titles.map((title, index) => ({
+        throughMonth: 2 * (index + 1), title, detail: 'Use materials left from the earlier prototypes.',
+        check: 'Keep the simplest design that works twice.',
+      })) },
+    };
+    const envelope = { ...yearlyScope, starterAccess: 'not_needed', resourceEvidence: null, clarification: null };
+    mock.create
+      .mockResolvedValueOnce(success({ ...envelope, plan: withModelRecipe(coachedPlan) }))
+      .mockResolvedValueOnce(success({ ...envelope, plan: withModelRecipe(plan) }));
+
+    await expect(makePlanResult(quiz, store())).resolves.toEqual({ plan });
+    expect(mock.create).toHaveBeenCalledTimes(2);
+    expect(mock.create.mock.calls[1][0].instructions).toContain('2, 4, 6, 8, 10, 12');
   });
 
   it('disables provider storage and SDK retries, validates output, and records actual known usage', async () => {

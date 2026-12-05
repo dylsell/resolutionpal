@@ -12,7 +12,7 @@ import './landing-personality.css';
 export const metadata: Metadata = {
   metadataBase: new URL('https://resolutionpal.com'),
   title: { default: 'Resolution Pal — A resolution that fits your real life', template: '%s · Resolution Pal' },
-  description: 'A few thoughtful questions. One meaningful resolution. Make a personal plan for your first week and the next 90 days. Free, with no signup.',
+  description: 'A few thoughtful questions. One meaningful resolution. Make a personal plan for your first week and the year ahead. Free, with no signup.',
   alternates: { canonical: '/' },
   openGraph: {
     title: 'A resolution that fits your real life',

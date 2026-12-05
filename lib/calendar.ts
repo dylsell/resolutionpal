@@ -1,7 +1,7 @@
 import { localDate } from './dates';
 import type { Intake, ResolutionPlan } from './types';
 
-export type ReminderPreferences = { weekday: number; time: string };
+export type ReminderPreferences = { weekday: number; time: string; includeWeekly?: boolean };
 
 export const REMINDER_DURATION_MINUTES = 10;
 
@@ -28,11 +28,20 @@ function shiftDay(day: Date, days: number) {
   return new Date(day.valueOf() + days * DAY_MS);
 }
 
-function firstAnniversary(start: Date) {
-  const month = start.getUTCMonth();
-  const day = new Date(Date.UTC(start.getUTCFullYear() + 1, month, start.getUTCDate()));
-  if (day.getUTCMonth() !== month) day.setUTCDate(0);
-  return day;
+function shiftMonths(day: Date, months: number) {
+  const target = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + months, 1));
+  const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(day.getUTCDate(), last));
+  return target;
+}
+
+function checkpointDay(start: Date, throughMonth: number) {
+  const date = shiftMonths(start, throughMonth);
+  return throughMonth === 12 ? shiftDay(date, -1) : date;
+}
+
+export function yearCheckpointDate(startDate: string, throughMonth: number) {
+  return dateKey(checkpointDay(parseCalendarDay(startDate), throughMonth));
 }
 
 function nextMonth(day: Date) {
@@ -51,7 +60,11 @@ export function buildReminderSchedule(
   }
   const start = parseCalendarDay(intake.startDate);
   const today = parseCalendarDay(localDate(now));
-  const end = firstAnniversary(start);
+  const kickoff = start >= today ? dateKey(start) : null;
+  if (plan.yearPath === null) {
+    return { endDate: dateKey(shiftDay(start, 1)), weekly: null, kickoff, reviews: [] };
+  }
+  const end = shiftMonths(start, 12);
   const anchor = start > today ? start : today;
   const offset = (weekday - anchor.getUTCDay() + 7) % 7;
   let first = shiftDay(anchor, offset);
@@ -61,31 +74,47 @@ export function buildReminderSchedule(
   if (first.valueOf() === today.valueOf() && reminderSeconds < localSeconds) first = shiftDay(first, 7);
 
   const reviews: { date: string; title: string; detail: string }[] = [];
-  for (const day of plan.milestones) {
-    const date = shiftDay(start, day.day);
-    if (date >= today && date < end) {
-      reviews.push({
-        date: dateKey(date),
-        title: `Resolution Pal: Day ${day.day} check-in`,
-        detail: 'Open your saved plan and compare how things are going with your milestone.',
-      });
-    }
-  }
-  if (plan.maintenance) {
-    for (let date = nextMonth(shiftDay(start, 90)); date < end; date = nextMonth(date)) {
-      if (date >= today) {
+  if (plan.yearPath) {
+    for (const stage of plan.yearPath.stages) {
+      const date = checkpointDay(start, stage.throughMonth);
+      if (date >= today && date < end) {
         reviews.push({
           date: dateKey(date),
-          title: 'Resolution Pal: Monthly review',
-          detail: 'Check the progress measure in your saved plan. Decide what to keep, shrink, or change.',
+          title: `Resolution Pal: Month ${stage.throughMonth} checkpoint`,
+          detail: 'Check progress against this stage of your saved plan and decide what to do next.',
         });
       }
     }
+  } else {
+    for (const day of plan.milestones) {
+      const date = shiftDay(start, day.day);
+      if (date >= today && date < end) {
+        reviews.push({
+          date: dateKey(date),
+          title: `Resolution Pal: Day ${day.day} check-in`,
+          detail: 'Open your saved plan and compare how things are going with your milestone.',
+        });
+      }
+    }
+    if (plan.maintenance) {
+      for (let date = nextMonth(shiftDay(start, 90)); date < end; date = nextMonth(date)) {
+        if (date >= today) {
+          reviews.push({
+            date: dateKey(date),
+            title: 'Resolution Pal: Monthly review',
+            detail: 'Check the progress measure in your saved plan. Decide what to keep, shrink, or change.',
+          });
+        }
+      }
+    }
   }
+  const includeWeekly = preferences.includeWeekly ?? (plan.yearPath === undefined);
   return {
     endDate: dateKey(end),
-    weekly: first < end ? { date: dateKey(first), count: Math.ceil((end.valueOf() - first.valueOf()) / WEEK_MS) } : null,
-    kickoff: start >= today ? dateKey(start) : null,
+    weekly: includeWeekly && first < end
+      ? { date: dateKey(first), count: Math.ceil((end.valueOf() - first.valueOf()) / WEEK_MS) }
+      : null,
+    kickoff,
     reviews,
   };
 }

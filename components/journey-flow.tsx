@@ -295,7 +295,7 @@ export default function JourneyFlow() {
           <div className="thinking-state">
             <div className="thinking-pal"><Image loading="eager" src="/pal.png" alt="" width={168} height={168} /></div>
             <h1 ref={heading} tabIndex={-1}>Pal’s making your plan…</h1>
-            <p>Bringing your answers together into a first week that fits.</p>
+            <p>Bringing your answers together and finding a good place to start.</p>
             <button type="button" className="text-button" onClick={cancelRequest}>Back to my answers</button>
           </div>
         ) : (
@@ -303,7 +303,7 @@ export default function JourneyFlow() {
             {step === 0 && (
               <div className="mobile-pal-greeting">
                 <Image loading="eager" src="/pal.png" alt="" width={56} height={56} />
-                <p><strong>Hi, I’m Pal.</strong> Let’s find one small thing to work on.</p>
+                <p><strong>Hi, I’m Pal.</strong> Let’s make room for something you care about.</p>
               </div>
             )}
             <h1 key={step} ref={heading} tabIndex={-1} id="quiz-question" className="question-heading">{question}</h1>

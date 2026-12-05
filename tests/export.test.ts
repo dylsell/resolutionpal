@@ -124,3 +124,46 @@ it('puts the walkthrough inside the first real practice in the copied and agent 
   expect(planAsText(plan, intake)).toContain(expected);
   expect(planAsAgentHandoff(plan, intake, { weekday: 0, time: '17:00' })).toContain(expected);
 });
+
+describe('exports tailored to resolution scope', () => {
+  const now = new Date(2026, 11, 4);
+  const preferences = { weekday: 6, time: '09:30' };
+
+  it('puts the full annual roadmap in the plan and the same checkpoint dates in the handoff', () => {
+    const annualPlan: ResolutionPlan = {
+      ...savedPlan,
+      yearPath: {
+        stages: [
+          { throughMonth: 2, title: 'First tool study', detail: 'Sketch the whisk.', check: 'Choose what detail to practice next.' },
+          { throughMonth: 6, title: 'Draw from memory', detail: 'Sketch a favorite tool.', check: 'Notice what you remember.' },
+          { throughMonth: 12, title: 'Keep six sketches', detail: 'Put six finished sketches in a folder.', check: 'Count the finished sketches.' },
+        ],
+      },
+    };
+    const copy = planAsText(annualPlan, intake);
+    expect(copy).toContain('MY PLAN YEAR\nMonths 1–2\nFirst tool study\nSketch the whisk.\nCheck in on March 1, 2027\nChoose what detail to practice next.');
+    expect(copy).toContain('Months 7–12\nKeep six sketches\nPut six finished sketches in a folder.\nCheck in on December 31, 2027\nCount the finished sketches.');
+    expect(copy).not.toContain('MY FIRST 90 DAYS');
+
+    const handoff = planAsAgentHandoff(annualPlan, intake, preferences, now);
+    expect(handoff).toContain(copy);
+    expect(handoff).toContain('**2027-03-01** · Resolution Pal: Month 2 checkpoint');
+    expect(handoff).toContain('**2027-12-31** · Resolution Pal: Month 12 checkpoint');
+    expect(handoff).not.toContain('weekly check-ins');
+    expect(planAsAgentHandoff(annualPlan, intake, { ...preferences, includeWeekly: true }, now))
+      .toContain('**52 weekly check-ins**');
+  });
+
+  it('keeps a finite plan focused on its finish with a one-time kickoff or follow-up', () => {
+    const finitePlan = { ...savedPlan, yearPath: null };
+    const copy = planAsText(finitePlan, intake);
+    expect(copy).toContain('HOW TO FINISH');
+    expect(copy).not.toMatch(/MY FIRST 90 DAYS|AFTER DAY 90|MY WEEKLY RHYTHM/);
+    const handoff = planAsAgentHandoff(finitePlan, intake, preferences, now);
+    expect(handoff).toContain('**2027-01-01**, prompt me to do the first task.');
+    expect(handoff).toContain('ask whether I want one follow-up');
+    expect(handoff).not.toMatch(/weekly check-ins|Each week|Day 30|Monthly review/);
+    expect(planAsAgentHandoff(finitePlan, intake, preferences, new Date(2027, 0, 2)))
+      .toContain('Ask me whether a one-time check-in would help me finish.');
+  });
+});

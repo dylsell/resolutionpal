@@ -57,6 +57,7 @@ export function nextQuestionModelSchema(available: QuestionDimension[]) {
     targetEvidence: text(160).nullable(),
     appeal: z.enum(['unknown', 'known', 'not_relevant']),
     appealEvidence: text(160).nullable(),
+    scopeNeedsChoice: z.boolean(),
     starterAccess: z.enum(['unknown', 'need_to_find', 'available', 'not_needed']),
     dimension: z.enum(available), decision: text(180), ...nextQuestionOutputSchema.shape,
   }).strict();
@@ -113,6 +114,12 @@ export const planSchema = planBaseSchema.extend({
 
 const { title, resolution, why, successMeasure, firstWeek, ...followThrough } = planBaseSchema.shape;
 const coachedPlanSchema = z.object({
+  yearPath: z.object({
+    stages: z.array(z.object({
+      throughMonth: z.number().int().min(1).max(12),
+      title: text(70), detail: text(210), check: text(150),
+    }).strict()).min(2).max(12),
+  }).strict().nullable(),
   title, resolution, why, successMeasure, firstWeek,
   firstSession: z.object({
     steps: z.array(text(180)).min(2).max(3),
@@ -128,11 +135,19 @@ const coachedPlanSchema = z.object({
 }).strict();
 
 export const planResultModelSchema = z.object({
+  scope: z.enum(['year', 'one_off']),
+  scopeEvidence: text(160).nullable(),
   starterAccess: z.enum(['need_to_find', 'available', 'not_needed']),
   resourceEvidence: text(160).nullable(),
   clarification: nextQuestionOutputSchema.nullable(),
   plan: coachedPlanSchema.nullable(),
 }).strict();
+
+export const annualPlanResultModelSchema = planResultModelSchema.extend({
+  scope: z.literal('year'),
+  scopeEvidence: z.null(),
+  plan: coachedPlanSchema.extend({ yearPath: coachedPlanSchema.shape.yearPath.unwrap() }).nullable(),
+});
 
 export const campaignSchema = z.enum(['linkedin-launch', 'personal-site', 'direct']);
 export const eventSchema = z.object({
@@ -150,6 +165,11 @@ export function validateCoachedPlan(value: unknown, minutesPerWeek: number) {
     ...action, minutesPerWeek: action.sessionsPerWeek * action.minutesPerSession,
   }));
   const plan = validatePlanActions({ ...generated, weeklyRoutine }, minutesPerWeek);
+  const stages = plan.yearPath?.stages;
+  if (stages && (stages[stages.length - 1].throughMonth !== 12
+      || stages.some((stage, index) => index > 0 && stage.throughMonth <= stages[index - 1].throughMonth))) {
+    throw new Error('Invalid year path');
+  }
   const { steps, finishAfterMinutes, adjustIf } = plan.firstSession;
   let { doneWhen } = plan.firstSession;
   if (finishAfterMinutes !== null) {

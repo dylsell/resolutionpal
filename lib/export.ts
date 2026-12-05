@@ -1,7 +1,9 @@
 import type { Intake, ResolutionPlan } from './types';
 import { addDays, formatDate } from './dates';
+import { yearCheckpointDate } from './calendar';
 
 export function planAsText(plan: ResolutionPlan, intake: Intake): string {
+  const finite = plan.yearPath === null;
   const practiceIndex = plan.firstWeek.findIndex(action => action.kind === 'practice');
   const session = practiceIndex >= 0 ? plan.firstSession : undefined;
   const firstWeek = plan.firstWeek.map((action, index) => {
@@ -27,14 +29,24 @@ export function planAsText(plan: ResolutionPlan, intake: Intake): string {
     ] : []),
     `MY FIRST WEEK\n${firstWeek}`,
     `WHY IT MATTERS\n${plan.why}`, `WHAT SUCCESS LOOKS LIKE\n${plan.successMeasure}`,
-    `MY WEEKLY RHYTHM\n${plan.weeklyRoutine.map(a => `${a.action}\n${a.frequency} · ${a.minutesPerWeek} min/week`).join('\n\n')}`,
+    `${finite ? 'HOW TO FINISH' : 'MY WEEKLY RHYTHM'}\n${plan.weeklyRoutine.map(a => `${a.action}\n${a.frequency} · ${a.minutesPerWeek} ${finite ? 'min' : 'min/week'}`).join('\n\n')}`,
     ...(!session && plan.practiceGuide?.length ? [
       `MAKE IT YOURS\n${plan.practiceGuide.map(({ title, detail }) => title + '\n' + detail).join('\n\n')}`,
     ] : []),
-    `MY BUSY-WEEK VERSION\n${plan.minimumVersion}`, `HOW TO GET BACK ON TRACK\n${plan.obstaclePlan}`,
-    `MY FIRST 90 DAYS\n${plan.milestones.map(a => `Day ${a.day} · ${formatDate(addDays(intake.startDate, a.day))}\n${a.title}\n${a.detail}`).join('\n\n')}`,
-    ...(plan.maintenance ? [
-      `AFTER DAY 90\nWhen to check in\n${plan.maintenance.checkIn}\n\nWhat to do next\n${plan.maintenance.adjust}`,
+    `${finite ? 'MY SMALLER VERSION' : 'MY BUSY-WEEK VERSION'}\n${plan.minimumVersion}`, `HOW TO GET BACK ON TRACK\n${plan.obstaclePlan}`,
+    ...(plan.yearPath ? [
+      `MY PLAN YEAR\n${plan.yearPath.stages.map((stage, index, stages) => {
+        const first = index === 0 ? 1 : stages[index - 1].throughMonth + 1;
+        const months = first === stage.throughMonth ? `Month ${first}` : `Months ${first}–${stage.throughMonth}`;
+        const checkpoint = formatDate(yearCheckpointDate(intake.startDate, stage.throughMonth));
+        return [months, stage.title, stage.detail, `Check in on ${checkpoint}`, stage.check].join('\n');
+      }).join('\n\n')}`,
+    ] : []),
+    ...(plan.yearPath === undefined ? [
+      `MY FIRST 90 DAYS\n${plan.milestones.map(a => `Day ${a.day} · ${formatDate(addDays(intake.startDate, a.day))}\n${a.title}\n${a.detail}`).join('\n\n')}`,
+      ...(plan.maintenance ? [
+        `AFTER DAY 90\nWhen to check in\n${plan.maintenance.checkIn}\n\nWhat to do next\n${plan.maintenance.adjust}`,
+      ] : []),
     ] : []),
     `A QUESTION TO COME BACK TO\n${plan.reflection}`, plan.encouragement, 'Made with Resolution Pal · https://resolutionpal.com',
   ].join('\n\n');
