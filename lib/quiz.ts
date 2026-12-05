@@ -22,10 +22,23 @@ export function isSingleLineAnswer(answer: string) {
   return !/[\r\n\u2028\u2029]/u.test(answer);
 }
 
+function isClarificationQuestion(value: unknown): value is string {
+  return typeof value === 'string' && value.endsWith('?') && value.length <= 150;
+}
+
+function isClarificationAnswer(value: unknown): value is string {
+  return typeof value === 'string' && !!value.trim() && value.length <= 72;
+}
+
 export function isPlanClarification(value: unknown): value is PlanClarification {
   if (!value || typeof value !== 'object') return false;
   const { question, options } = value as PlanClarification;
-  return typeof question === 'string' && question.endsWith('?') && question.length <= 150
-    && Array.isArray(options) && options.length >= 3 && options.length <= 4
-    && options.every(option => typeof option === 'string' && option.trim() && option.length <= 72);
+  return isClarificationQuestion(question) &&
+    Array.isArray(options) && options.length >= 3 && options.length <= 4 && options.every(isClarificationAnswer);
+}
+
+export function isResolvedPlanClarification(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const { question, answer } = value as { question?: unknown; answer?: unknown };
+  return isClarificationQuestion(question) && isClarificationAnswer(answer);
 }

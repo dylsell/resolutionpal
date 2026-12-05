@@ -81,6 +81,7 @@ describe('iCalendar reminder export', () => {
       { weekday: 0, time: '08:30' }, new Date(2027, 2, 8, 10));
     expect(ics).toContain('\r\nDTSTART:20270314T083000\r\n');
     expect(ics).toContain('\r\nDURATION:PT10M\r\nRRULE:FREQ=WEEKLY;BYDAY=SU;COUNT=52\r\n');
+    expect(ics).toContain('\r\nURL:https://resolutionpal.com/plan\r\n');
     expect(ics).toContain('\r\nCLASS:PRIVATE\r\nTRANSP:TRANSPARENT\r\n');
     expect(ics).toContain('\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT10M\r\n');
     expect(ics).toContain('\r\nDTSTART;VALUE=DATE:20270308\r\nDTEND;VALUE=DATE:20270309\r\n');

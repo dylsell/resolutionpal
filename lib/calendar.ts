@@ -153,7 +153,8 @@ export function calendarAsIcs(
       `DTSTAMP:${dtstamp}`,
       ...timing,
       `SUMMARY:${escapeText(title)}`,
-      `DESCRIPTION:${escapeText(detail)}`,
+      `DESCRIPTION:${escapeText(detail + '\nOpen in the browser where your plan is saved: https://resolutionpal.com/plan')}`,
+      'URL:https://resolutionpal.com/plan',
       'CLASS:PRIVATE',
       'TRANSP:TRANSPARENT',
     );

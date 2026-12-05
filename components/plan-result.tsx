@@ -5,15 +5,17 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { hasQuizDraft, useJourney } from '@/lib/journey';
 import { addDays, formatDate } from '@/lib/dates';
+import { setFirstWeekProgress } from '@/lib/first-week';
 import { planAsText } from '@/lib/export';
 import { track } from '@/lib/client';
 import { Header, Footer } from './header';
-import { Arrow, Clock, Heart, Leaf, Spark } from './icons';
+import { Arrow, Check, Clock, Heart, Leaf, Spark } from './icons';
+import FirstWeekCheckpoint from './first-week-checkpoint';
 import PlanExports from './plan-exports';
 import ResourceFinder from './resource-finder';
 import type { ResourceResult } from '@/lib/resources';
 
-export default function PlanResult() {
+export default function PlanResult({ supportUrl }: { supportUrl?: string }) {
   const { journey, clear, update, storageWarning } = useJourney();
   const router = useRouter();
   const [status, setStatus] = useState('');
@@ -23,6 +25,16 @@ export default function PlanResult() {
   const { plan, intake } = journey;
   const { resourceBrief, chosenResource } = plan;
   const resourceIndex = resourceBrief?.actionIndex ?? 0;
+  const completed = plan.firstWeekProgress?.completed ?? [];
+  const canShowSupport = plan.firstWeekProgress?.smallerTried ||
+    plan.firstWeek.some((action, index) => action.kind === 'practice' && completed.includes(index));
+
+  function changeProgress(change: Parameters<typeof setFirstWeekProgress>[2]) {
+    const { progress, events } = setFirstWeekProgress(plan!, intake, change);
+    update(current => current.plan ? { ...current, plan: { ...current.plan, firstWeekProgress: progress } } : current);
+    events.forEach(event => track(event));
+  }
+
   function chooseResource(resource?: ResourceResult) {
     update(current => current.plan ? { ...current, plan: { ...current.plan, chosenResource: resource } } : current);
   }
@@ -49,7 +61,24 @@ export default function PlanResult() {
   return <><Header minimal /><main id="main-content" className="result-page section-container">
     <div className="result-topbar no-print"><span className="saved-label"><span className="status-dot" />{storageWarning ? 'Keep this tab open' : 'Your plan is saved in this browser'}</span><Link href="/start?edit=1" className="text-button">Edit my answers <span aria-hidden="true">↗</span></Link></div>
     {storageWarning && <div className="notice storage-notice no-print" role="status">{storageWarning}</div>}
-    <header className="result-heading"><Image loading="eager" className="result-pal no-print" src="/pal.png" alt="Your Pal, with a plan just for you" width={110} height={110} /><div className="eyebrow"><Spark size={18} /> A LITTLE INTENTION, A REAL WAY FORWARD</div><h1>{plan.title}</h1><p>{plan.resolution}</p><div className="plan-meta"><span><Clock size={17} />{intake.minutesPerWeek} minutes a week</span><span><span aria-hidden="true">↗</span> Starting {formatDate(intake.startDate)}</span></div><div className="result-actions no-print"><button className="button button-primary" type="button" onClick={copyPlan}><CopyIcon />Copy my plan</button><button className="button button-outline" type="button" onClick={printPlan}><PrintIcon />Print / save PDF</button></div><p className="print-brand">Made with Resolution Pal · resolutionpal.com</p></header>
+    <header className="result-heading">
+      <Image loading="eager" className="result-pal no-print" src="/pal.png" alt="Your Pal, with a plan just for you" width={110} height={110} />
+      <div className="eyebrow"><Spark size={18} /> A LITTLE INTENTION, A REAL WAY FORWARD</div>
+      <h1>{plan.title}</h1>
+      <p>{plan.resolution}</p>
+      <div className="plan-meta">
+        <span><Clock size={17} />{intake.minutesPerWeek} minutes a week</span>
+        <span><span aria-hidden="true">↗</span> Starting {formatDate(intake.startDate)}</span>
+      </div>
+      <p className="print-brand">Made with Resolution Pal · resolutionpal.com</p>
+    </header>
+    {plan.firstWeek.length > 0 && (
+      <FirstWeekCheckpoint plan={plan} onToggleSmaller={() => changeProgress({ type: 'smaller' })} />
+    )}
+    <div className="result-actions no-print">
+      <button className="button button-outline" type="button" onClick={copyPlan}><CopyIcon />Copy my plan</button>
+      <button className="button button-outline" type="button" onClick={printPlan}><PrintIcon />Print / save PDF</button>
+    </div>
     <div className="result-status no-print" role="status" aria-live="polite">{status}</div>
     {manualCopy && <div className="manual-copy no-print"><label htmlFor="manual-copy">Select and copy</label><textarea id="manual-copy" value={manualCopy} readOnly rows={6} onFocus={e => e.target.select()} /><button className="text-button" type="button" onClick={() => setManualCopy('')}>Close</button></div>}
     <section className="first-week-section" aria-labelledby="first-week-title">
@@ -59,7 +88,7 @@ export default function PlanResult() {
       </div>
       <div className="first-week-grid">
         {plan.firstWeek.map((action, i) => (
-          <article key={`${action.title}-${i}`} className="action-card">
+          <article key={`${action.title}-${i}`} id={'first-week-action-' + (i + 1)} className="action-card" tabIndex={-1}>
             <div className="action-card-top">
               <span className="action-number">{i + 1}</span>
               <span className="time-badge"><Clock size={13} />{action.minutes} min</span>
@@ -76,11 +105,27 @@ export default function PlanResult() {
               <ResourceFinder key={resourceBrief.scope + resourceBrief.query} brief={resourceBrief}
                 selected={chosenResource} onChoose={chooseResource} />
             )}
+            <div className="action-completion no-print">
+              {completed.includes(i) && <span><Check size={16} /> Done</span>}
+              <button className="text-button" type="button" onClick={() => changeProgress({ type: 'step', index: i })}
+                aria-label={(completed.includes(i) ? 'Undo completion for ' : 'Mark done: ') + action.title}>
+                {completed.includes(i) ? 'Undo' : 'Mark done'}
+              </button>
+            </div>
           </article>
         ))}
       </div>
     </section>
     <PlanExports key={intake.startDate} plan={plan} intake={intake} />
+    {supportUrl && canShowSupport && (
+      <aside className="plan-support no-print">
+        <p>If Pal helped, an optional one-time contribution helps keep it free.</p>
+        <a className="text-button" href={supportUrl} target="_blank" rel="noreferrer" onClick={() => track('support_click')}>
+          Support Resolution Pal <Arrow size={15} />
+        </a>
+        <p>Opens Stripe Checkout.</p>
+      </aside>
+    )}
     <div className="meaning-grid"><section className="meaning-card"><span className="eyebrow"><Heart size={17} /> YOUR REASON TO COME BACK</span><h2>Why this matters.</h2><p>{plan.why}</p></section><section className="meaning-card meaning-success"><span className="eyebrow"><Spark size={17} /> SOMETHING TO WORK TOWARD</span><h2>Your version of progress.</h2><p>{plan.successMeasure}</p></section></div>
     <section className="rhythm-section"><div className="rhythm-main"><h2>Your weekly rhythm</h2><div className="routine-list">{plan.weeklyRoutine.map((routine, i) => <article key={`${routine.action}-${i}`}><span className="routine-symbol"><Leaf size={20} /></span><div><h3>{routine.action}</h3><p>{routine.frequency}</p></div><span className="routine-time">{routine.minutesPerWeek}<small>min / week</small></span></article>)}</div></div><aside className="kindness-card"><Heart size={26} /><h3>Your busy-week version</h3><p>{plan.minimumVersion}</p><div className="kindness-rule" /><strong>How to get back on track</strong><p>{plan.obstaclePlan}</p><span className="handwritten">You’re allowed to begin again.</span></aside></section>
     {plan.practiceGuide?.length ? (

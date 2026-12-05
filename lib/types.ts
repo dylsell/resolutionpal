@@ -18,12 +18,21 @@ export type PlanInput = { intake: Intake; followups: FollowupAnswer[] };
 export type PlanClarification = { question: string; options: string[] };
 export type PlanResultResponse = { plan: ResolutionPlan } | { clarification: PlanClarification };
 
+export type FirstWeekProgress = {
+  completed: number[];
+  smallerTried?: boolean;
+  firstStepOn?: string;
+  firstPracticeOn?: string;
+  smallerTriedOn?: string;
+};
+
 export type ResolutionPlan = {
   title: string;
   resolution: string;
   why: string;
   successMeasure: string;
   firstWeek: { title: string; detail: string; minutes: number; kind?: 'acquire' | 'prepare' | 'practice' }[];
+  firstWeekProgress?: FirstWeekProgress;
   weeklyRoutine: { action: string; frequency: string; minutesPerWeek: number }[];
   minimumVersion: string;
   obstaclePlan: string;
@@ -49,6 +58,7 @@ export type AdaptiveJourney = {
   step: number;
   turns: AdaptiveTurn[];
   planClarification?: PlanClarification;
+  resolvedPlanClarification?: { question: string; answer: string };
   minutesPerWeek: number | null;
   startDate: string | null;
 };
@@ -66,4 +76,9 @@ export type SavedJourney = {
 
 export type ApiError = { error: string; code: string; retryAfter?: number };
 
-export type FunnelEvent = 'visit' | 'start' | 'interview_complete' | 'plan_complete' | 'copy' | 'print' | 'share' | 'clear';
+export const funnelEvents = [
+  'visit', 'start', 'interview_complete', 'plan_complete', 'copy', 'print', 'share', 'clear',
+  'first_step_done', 'first_practice_attempted', 'first_practice_week_one', 'smaller_attempted', 'support_click',
+] as const;
+
+export type FunnelEvent = (typeof funnelEvents)[number];

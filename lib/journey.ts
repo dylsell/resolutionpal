@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { localDate } from './dates';
 import { normalizeResourceQuery, safeResourceUrl } from './resources';
-import { allowsWrittenAnswer, isPlanClarification, isSingleLineAnswer, questionDimensions, LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH, WRITTEN_ANSWER_LIMIT, WRITTEN_ANSWER_MIN_LENGTH } from './quiz';
+import { allowsWrittenAnswer, isPlanClarification, isResolvedPlanClarification, isSingleLineAnswer, questionDimensions, LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH, WRITTEN_ANSWER_LIMIT, WRITTEN_ANSWER_MIN_LENGTH } from './quiz';
 import type { AdaptiveJourney, SavedJourney } from './types';
 
 const STORAGE_KEY = 'resolutionpal.journey.v1';
@@ -28,7 +28,7 @@ function isDate(value: unknown): value is string {
 
 function validAdaptive(value: unknown, conversationLength: number): value is AdaptiveJourney {
   if (!value || typeof value !== 'object') return false;
-  const { step, turns, minutesPerWeek, startDate, planClarification } = value as AdaptiveJourney;
+  const { step, turns, minutesPerWeek, startDate, planClarification, resolvedPlanClarification } = value as AdaptiveJourney;
   const reviewStep = conversationLength + 2;
   if (!Number.isInteger(step) || step < 0 || step > reviewStep || !Array.isArray(turns) || turns.length > conversationLength) return false;
   if (minutesPerWeek !== null && (!Number.isInteger(minutesPerWeek) || minutesPerWeek < 5 || minutesPerWeek > 1200)) return false;
@@ -37,6 +37,8 @@ function validAdaptive(value: unknown, conversationLength: number): value is Ada
   if (step > conversationLength && minutesPerWeek === null) return false;
   if (step === reviewStep && startDate === null) return false;
   if (planClarification !== undefined && (step !== reviewStep || !isPlanClarification(planClarification))) return false;
+  if (resolvedPlanClarification !== undefined && (!isResolvedPlanClarification(resolvedPlanClarification)
+      || turns.length !== conversationLength || turns.some(turn => !turn?.answer))) return false;
   return turns.every((turn, index) => {
     if (!turn || typeof turn.question !== 'string' || !turn.question.trim()) return false;
     if (turn.dimension !== undefined && !questionDimensions.includes(turn.dimension)) return false;
@@ -68,6 +70,14 @@ function validSaved(value: unknown): value is SavedJourney {
     const p = j.plan;
     if (!['title', 'resolution', 'why', 'successMeasure', 'minimumVersion', 'obstaclePlan', 'reflection', 'encouragement'].every(k => typeof p[k as keyof typeof p] === 'string')) return false;
     if (!Array.isArray(p.firstWeek) || !Array.isArray(p.weeklyRoutine) || !Array.isArray(p.milestones)) return false;
+    if (p.firstWeekProgress !== undefined) {
+      const progress = p.firstWeekProgress;
+      if (!progress || !Array.isArray(progress.completed)
+        || new Set(progress.completed).size !== progress.completed.length
+        || progress.completed.some(index => !Number.isInteger(index) || index < 0 || index >= p.firstWeek.length)
+        || (progress.smallerTried !== undefined && typeof progress.smallerTried !== 'boolean')
+        || [progress.firstStepOn, progress.firstPracticeOn, progress.smallerTriedOn].some(date => date !== undefined && !isDate(date))) return false;
+    }
     if (p.resourceBrief !== undefined && p.resourceBrief !== null) {
       const { title, purpose, query, scope, actionIndex } = p.resourceBrief;
       if (typeof title !== 'string' || typeof purpose !== 'string' || typeof query !== 'string'

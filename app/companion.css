@@ -459,3 +459,44 @@
   .practice-guide p { font-size: 8pt; }
   .first-step-resource { font-size: 9pt; }
 }
+
+@media screen {
+  .first-week-checkpoint {
+    max-width: 800px;
+    margin-inline: auto;
+    padding: clamp(16px, 3vw, 26px);
+    border: 1px solid #a9cdb7;
+    border-radius: 18px;
+    background: #ecf7ed;
+  }
+
+  .checkpoint-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+  }
+
+  .checkpoint-top > div { flex: 1 1 240px; min-width: 0; }
+  .checkpoint-top h2 { font: 600 clamp(23px, 4vw, 31px)/1.2 var(--display); letter-spacing: -.35px; }
+  .checkpoint-top p { margin-top: 7px; }
+  .checkpoint-next-step { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 10px; }
+  .checkpoint-next-step strong { overflow-wrap: anywhere; }
+  .checkpoint-next-step .time-badge { white-space: nowrap; }
+  .first-week-checkpoint .button { min-height: 44px; padding: 9px 13px; }
+  .checkpoint-smaller { min-height: 44px; margin-top: 5px; font-size: 14px; }
+  .checkpoint-smaller-panel { margin-top: 3px; padding: 12px; border-radius: 12px; background: var(--paper); }
+  .checkpoint-smaller-panel p { margin: 0 0 10px; font-size: 14px; overflow-wrap: anywhere; }
+  .checkpoint-smaller-panel strong { display: block; }
+  .first-week-checkpoint + .result-actions { margin-top: 14px; }
+
+  .action-completion { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; }
+  .action-completion > span { display: inline-flex; align-items: center; gap: 5px; font-weight: 650; }
+  .action-completion button { min-height: 44px; font-size: 14px; }
+  .action-card:target { outline: 2px solid var(--lilac-dark); outline-offset: 3px; }
+
+  .plan-support { margin-top: 16px; color: var(--muted); font-size: 14px; }
+  .plan-support .text-button { min-height: 44px; font-size: 14px; }
+  .plan-support p:last-child { font-size: 12px; }
+}

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { funnelEvents } from './types';
 import { MAX_RESOURCE_QUERY_LENGTH, normalizeResourceQuery } from './resources';
 import {
   allowsWrittenAnswer, isSingleLineAnswer, questionDimensions, type QuestionDimension, LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH,
@@ -112,7 +113,7 @@ export const planResultModelSchema = z.object({
 
 export const campaignSchema = z.enum(['linkedin-launch', 'personal-site', 'direct']);
 export const eventSchema = z.object({
-  event: z.enum(['visit', 'start', 'interview_complete', 'plan_complete', 'copy', 'print', 'share', 'clear']),
+  event: z.enum(funnelEvents),
   campaign: campaignSchema.optional(),
 }).strict();
 

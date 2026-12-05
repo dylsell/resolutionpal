@@ -69,7 +69,7 @@ export default function JourneyFlow() {
   const heading = useRef<HTMLHeadingElement>(null);
   const errorBox = useRef<HTMLDivElement>(null);
   const quiz = journey?.adaptive ?? emptyQuiz;
-  const { step, minutesPerWeek, startDate, planClarification } = quiz;
+  const { step, minutesPerWeek, startDate, planClarification, resolvedPlanClarification } = quiz;
   const turns = quiz.turns.length ? quiz.turns : emptyQuiz.turns;
   const currentQuestion = turns[step];
   const pendingAnswer = currentQuestion?.answer && step + 1 < QUIZ_CONVERSATION_LENGTH && !turns[step + 1]
@@ -145,7 +145,7 @@ export default function JourneyFlow() {
 
     const { question, options, dimension, decision } = currentQuestion;
     const branch = [...turns.slice(0, step), { question, options, dimension, decision, answer, ...(source && { source }) }];
-    const next = { ...quiz, turns: branch, planClarification: undefined };
+    const next = { ...quiz, turns: branch, planClarification: undefined, resolvedPlanClarification: undefined };
     if (step === QUIZ_CONVERSATION_LENGTH - 1) {
       saveQuiz({ ...next, step: step + 1 });
       return;
@@ -188,12 +188,15 @@ export default function JourneyFlow() {
     if (planClarification && !planClarification.options.some(option => option === answer)) return;
     const answers = toAnswers(turns);
     if (answers.length !== QUIZ_CONVERSATION_LENGTH) return;
+    const clarification = planClarification && answer
+      ? { question: planClarification.question, answer }
+      : resolvedPlanClarification;
     void withRequest('plan', async (signal) => {
       const result = await postApi<PlanResultResponse>(
         '/api/plan',
         {
           answers, minutesPerWeek, startDate, requestId: crypto.randomUUID(), clarify: true,
-          ...(planClarification && answer ? { clarification: { question: planClarification.question, answer } } : {}),
+          ...(clarification && { clarification }),
         },
         signal,
       );
@@ -205,7 +208,10 @@ export default function JourneyFlow() {
       if (!('plan' in result) || !result.plan) throw new RequestError('Pal couldn’t read your plan. Please try again.', 'INVALID_RESPONSE');
       update((current) => ({
         ...current,
-        adaptive: { ...quiz, turns, step: QUIZ_QUESTION_COUNT, planClarification: undefined },
+        adaptive: {
+          ...quiz, turns, step: QUIZ_QUESTION_COUNT, planClarification: undefined,
+          resolvedPlanClarification: clarification,
+        },
         intake: { ...current.intake, goal: result.plan.title, minutesPerWeek, startDate },
         plan: result.plan,
       }));
@@ -217,7 +223,10 @@ export default function JourneyFlow() {
   function revisitGoal() {
     if (controller.current) return;
     setError('');
-    saveQuiz({ ...quiz, step: 0, turns: turns.slice(0, 1), planClarification: undefined });
+    saveQuiz({
+      ...quiz, step: 0, turns: turns.slice(0, 1),
+      planClarification: undefined, resolvedPlanClarification: undefined,
+    });
   }
 
   function startOver() {
@@ -364,6 +373,7 @@ export default function JourneyFlow() {
               <>
                 <p className="form-description">Pal will give you a first step, a routine you can repeat, and a way to adjust as life changes.</p>
                 <div className="quiz-summary">
+                  {resolvedPlanClarification && <strong>{resolvedPlanClarification.answer}</strong>}
                   <p>{minutesPerWeek} minutes a week · Starting {formatDate(startDate!, true)}</p>
                 </div>
                 <button type="button" className="button button-primary" onClick={() => makePlan()}>

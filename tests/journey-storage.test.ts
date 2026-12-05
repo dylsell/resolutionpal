@@ -74,6 +74,44 @@ describe('adaptive quiz drafts', () => {
     expect(resumed?.intake).toEqual(legacy.intake);
   });
 
+  it('keeps the confirmed project choice while changing a finished plan’s start date', async () => {
+    const { newJourney, readJourney } = await import('../lib/journey');
+    const saved = {
+      ...newJourney(),
+      plan,
+      adaptive: {
+        step: 11,
+        turns: answeredTurns(10),
+        minutesPerWeek: 60,
+        startDate: null,
+        resolvedPlanClarification: { question: 'What do you want to read?', answer: 'Short mystery stories' },
+      },
+    };
+    vi.stubGlobal('window', { localStorage: { getItem: () => JSON.stringify(saved) } });
+
+    expect(readJourney()?.adaptive).toEqual(saved.adaptive);
+    expect(readJourney()?.plan).toEqual(plan);
+  });
+
+  it('does not attach a resolved plan choice to an incomplete interview', async () => {
+    const { newJourney, readJourney } = await import('../lib/journey');
+    const saved = {
+      ...newJourney(),
+      plan,
+      adaptive: {
+        step: 1,
+        turns: answeredTurns(2),
+        minutesPerWeek: null,
+        startDate: null,
+        resolvedPlanClarification: { question: 'What do you want to read?', answer: 'Short mystery stories' },
+      },
+    };
+    vi.stubGlobal('window', { localStorage: { getItem: () => JSON.stringify(saved) } });
+
+    expect(readJourney()?.adaptive).toBeUndefined();
+    expect(readJourney()?.plan).toEqual(plan);
+  });
+
   it('keeps a longer quiz at the same unanswered question on reload', async () => {
     const { newJourney, readJourney } = await import('../lib/journey');
     const draft = {
