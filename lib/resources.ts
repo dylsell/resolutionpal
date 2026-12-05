@@ -3,6 +3,7 @@ export type ResourceBrief = {
   purpose: string;
   query: string;
   scope: 'nearby' | 'anywhere';
+  actionIndex?: number;
 };
 
 export type ResourceResult = { title: string; sourceUrl: string };

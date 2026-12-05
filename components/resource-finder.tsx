@@ -59,10 +59,10 @@ export default function ResourceFinder({ brief, selected, onChoose }: Props) {
       if (controller.signal.aborted) return;
       const matches = resources.slice(0, 2);
       setResults(matches);
-      setStatus(matches.length ? 'Check current details on the source page.' : 'Pal couldn’t verify a match. You can try the external search below.');
+      setStatus(matches.length ? 'Check current details on the source page.' : 'Pal couldn’t verify a match. You can use the search link instead.');
     } catch {
       if (!controller.signal.aborted) {
-        setStatus('The lookup is unavailable right now. You can try the external search below.');
+        setStatus('The lookup is unavailable right now. You can use the search link instead.');
       }
     } finally {
       if (request.current === controller) {
@@ -73,8 +73,8 @@ export default function ResourceFinder({ brief, selected, onChoose }: Props) {
   }
 
   return (
-    <details className="resource-finder no-print">
-      <summary>{brief.title}</summary>
+    <section className="resource-finder no-print" aria-labelledby="resource-finder-title">
+      <h4 id="resource-finder-title">{brief.title}</h4>
       <p className="resource-finder-purpose">{brief.purpose}</p>
       <form className="resource-finder-form" onSubmit={findResources}>
         <label htmlFor="resource-query">Search terms</label>
@@ -115,7 +115,7 @@ export default function ResourceFinder({ brief, selected, onChoose }: Props) {
             const saved = selected?.title === resource.title && selected.sourceUrl === resource.sourceUrl;
             return (
               <li key={resource.title + resource.sourceUrl}>
-                <h3>{resource.title}</h3>
+                <h5>{resource.title}</h5>
                 <div className="resource-finder-actions">
                   <a className="text-button" href={resource.sourceUrl} target="_blank" rel="noreferrer"
                     aria-label={'View source for ' + resource.title}>
@@ -133,6 +133,6 @@ export default function ResourceFinder({ brief, selected, onChoose }: Props) {
           })}
         </ul>
       )}
-    </details>
+    </section>
   );
 }

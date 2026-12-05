@@ -21,6 +21,8 @@ export default function PlanResult() {
   if (!journey) return <><Header minimal /><main id="main-content" className="loading-shell"><Image loading="eager" src="/pal.png" alt="" width={100} height={100} /><p>Opening your next chapter…</p></main></>;
   if (!journey.plan) return <><Header minimal /><main id="main-content" className="empty-state section-container"><div className="empty-icon"><Image loading="eager" src="/pal.png" alt="Pal, ready to help you make a plan" width={160} height={160} /></div><span className="eyebrow">THERE’S ROOM FOR A FRESH START</span><h1>Your plan starts<br />with your something.</h1><p>{hasQuizDraft(journey) ? 'Your draft is right where you left it. A few more thoughtful minutes, and you’ll have a way forward.' : 'A few questions about what matters, and a little room for what comes next.'}</p><Link href="/start" className="button button-primary">{hasQuizDraft(journey) ? 'Continue my plan' : 'Make my plan'} <Arrow /></Link></main><Footer /></>;
   const { plan, intake } = journey;
+  const { resourceBrief, chosenResource } = plan;
+  const resourceIndex = resourceBrief?.actionIndex ?? 0;
   function chooseResource(resource?: ResourceResult) {
     update(current => current.plan ? { ...current, plan: { ...current.plan, chosenResource: resource } } : current);
   }
@@ -64,19 +66,19 @@ export default function PlanResult() {
             </div>
             <h3>{action.title}</h3>
             <p>{action.detail}</p>
+            {i === resourceIndex && chosenResource && (
+              <div className="first-step-resource">
+                <p><strong>Saved for this step</strong> <a href={chosenResource.sourceUrl} target="_blank" rel="noreferrer">{chosenResource.title}</a></p>
+                <button className="text-button no-print" type="button" onClick={() => chooseResource()}>Remove resource</button>
+              </div>
+            )}
+            {i === resourceIndex && resourceBrief && (
+              <ResourceFinder key={resourceBrief.scope + resourceBrief.query} brief={resourceBrief}
+                selected={chosenResource} onChoose={chooseResource} />
+            )}
           </article>
         ))}
       </div>
-      {plan.chosenResource && (
-        <div className="first-step-resource">
-          <p><strong>My first step resource</strong> <a href={plan.chosenResource.sourceUrl} target="_blank" rel="noreferrer">{plan.chosenResource.title}</a></p>
-          <button className="text-button no-print" type="button" onClick={() => chooseResource()}>Remove resource</button>
-        </div>
-      )}
-      {plan.resourceBrief && (
-        <ResourceFinder key={plan.resourceBrief.scope + plan.resourceBrief.query} brief={plan.resourceBrief}
-          selected={plan.chosenResource} onChoose={chooseResource} />
-      )}
     </section>
     <PlanExports key={intake.startDate} plan={plan} intake={intake} />
     <div className="meaning-grid"><section className="meaning-card"><span className="eyebrow"><Heart size={17} /> YOUR REASON TO COME BACK</span><h2>Why this matters.</h2><p>{plan.why}</p></section><section className="meaning-card meaning-success"><span className="eyebrow"><Spark size={17} /> SOMETHING TO WORK TOWARD</span><h2>Your version of progress.</h2><p>{plan.successMeasure}</p></section></div>

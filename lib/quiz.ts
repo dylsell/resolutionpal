@@ -1,3 +1,5 @@
+import type { PlanClarification } from './types';
+
 export const questionDimensions = [
   'outcome', 'personal_value', 'enjoyment', 'experience', 'resources', 'method',
   'setting', 'cue', 'friction', 'recovery', 'support', 'progress', 'adaptation',
@@ -18,4 +20,12 @@ export function allowsWrittenAnswer(index: number) {
 
 export function isSingleLineAnswer(answer: string) {
   return !/[\r\n\u2028\u2029]/u.test(answer);
+}
+
+export function isPlanClarification(value: unknown): value is PlanClarification {
+  if (!value || typeof value !== 'object') return false;
+  const { question, options } = value as PlanClarification;
+  return typeof question === 'string' && question.endsWith('?') && question.length <= 150
+    && Array.isArray(options) && options.length >= 3 && options.length <= 4
+    && options.every(option => typeof option === 'string' && option.trim() && option.length <= 72);
 }

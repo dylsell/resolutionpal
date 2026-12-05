@@ -52,7 +52,13 @@ export const nextQuestionOutputSchema = z.object({
 }).strict();
 
 export function nextQuestionModelSchema(available: QuestionDimension[]) {
-  return z.object({ dimension: z.enum(available), decision: text(180), ...nextQuestionOutputSchema.shape }).strict();
+  return z.object({
+    targetEvidence: text(160).nullable(),
+    appeal: z.enum(['unknown', 'known', 'not_relevant']),
+    appealEvidence: text(160).nullable(),
+    starterAccess: z.enum(['unknown', 'need_to_find', 'available', 'not_needed']),
+    dimension: z.enum(available), decision: text(180), ...nextQuestionOutputSchema.shape,
+  }).strict();
 }
 
 const legacyPlanRequestSchema = z.object({
@@ -69,24 +75,39 @@ const quizPlanRequestSchema = z.object({
   ).refine(validAnswerModes, 'This question uses a listed choice.'),
   minutesPerWeek: intakeSchema.shape.minutesPerWeek,
   startDate: date,
+  clarify: z.literal(true).optional(),
+  clarification: z.object({
+    question: text(150),
+    answer: text(QUIZ_OPTION_LIMIT),
+  }).strict().optional(),
   requestId: z.uuid(),
-}).strict();
+}).strict().refine(body => body.clarify || !body.clarification, 'Complete the project choice before making a plan.');
 export const planRequestSchema = z.union([quizPlanRequestSchema, legacyPlanRequestSchema]);
-export type QuizPlanInput = Omit<z.infer<typeof quizPlanRequestSchema>, 'requestId'>;
+export type QuizPlanInput = Omit<z.infer<typeof quizPlanRequestSchema>, 'requestId' | 'clarify' | 'clarification'>;
 
 export const planSchema = z.object({
   title: text(90), resolution: text(450), why: text(400), successMeasure: text(400),
-  firstWeek: z.array(z.object({ title: text(90), detail: text(400), minutes: z.number().int().min(1).max(10080) }).strict()).min(1).max(3),
+  firstWeek: z.array(z.object({
+    kind: z.enum(['acquire', 'prepare', 'practice']),
+    title: text(90), detail: text(400), minutes: z.number().int().min(1).max(10080),
+  }).strict()).min(1).max(3),
   weeklyRoutine: z.array(z.object({ action: text(180), frequency: text(100), minutesPerWeek: z.number().int().min(1).max(10080) }).strict()).min(1).max(5),
   minimumVersion: text(400), obstaclePlan: text(450),
   milestones: z.array(z.object({ day: z.union([z.literal(30), z.literal(60), z.literal(90)]), title: text(90), detail: text(400) }).strict()).length(3),
   practiceGuide: z.array(z.object({ title: text(80), detail: text(320) }).strict()).length(2),
   resourceBrief: z.object({
     title: text(70), purpose: text(200), query: text(MAX_RESOURCE_QUERY_LENGTH).refine(query => normalizeResourceQuery(query) !== null),
-    scope: z.enum(['nearby', 'anywhere']),
+    scope: z.enum(['nearby', 'anywhere']), actionIndex: z.number().int().min(0).max(2),
   }).strict().nullable(),
   maintenance: z.object({ checkIn: text(240), adjust: text(280) }).strict(),
   reflection: text(350), encouragement: text(250),
+}).strict();
+
+export const planResultModelSchema = z.object({
+  starterAccess: z.enum(['need_to_find', 'available', 'not_needed']),
+  resourceEvidence: text(160).nullable(),
+  clarification: nextQuestionOutputSchema.nullable(),
+  plan: planSchema.nullable(),
 }).strict();
 
 export const campaignSchema = z.enum(['linkedin-launch', 'personal-site', 'direct']);
@@ -101,9 +122,21 @@ export function validatePlan(value: unknown, minutesPerWeek: number) {
   // Recovery stays useful elsewhere in the plan. It is not a scheduled first-week task.
   const conditionalCue = /^(?:if\b|on (?:a |your )?(?:busy|difficult) (?:day|week)\b|when (?:i am|i feel|i['’]m|you are|you feel|you['’]re) (?:too tired|too busy|exhausted|overwhelmed|low on energy)\b)/i;
   const fallbackTask = /^(?:use|try|do|practice) (?:the |your )?(?:fallback|backup|minimum|(?:tired[- ]night|busy[- ]week|low[- ]energy) version)\b/i;
-  const firstWeek = plan.firstWeek.filter(({ title, detail }) => !conditionalCue.test(title) && !conditionalCue.test(detail) && !fallbackTask.test(title));
-  if (!firstWeek.length) throw new Error('No regular first-week action');
+  const regularActions = plan.firstWeek
+    .map((action, index) => ({ action, index }))
+    .filter(({ action: { title, detail } }) => !conditionalCue.test(title) && !conditionalCue.test(detail) && !fallbackTask.test(title));
+  const firstWeek = regularActions.map(({ action }) => action);
+  if (!firstWeek.some(action => action.kind === 'practice')) throw new Error('No regular first-week action');
   if (firstWeek.reduce((sum, action) => sum + action.minutes, 0) > minutesPerWeek) throw new Error('First week exceeds time budget');
   if (plan.weeklyRoutine.reduce((sum, action) => sum + action.minutesPerWeek, 0) > minutesPerWeek) throw new Error('Routine exceeds time budget');
-  return { ...plan, firstWeek };
+
+  const acquisitions = regularActions.filter(({ action }) => action.kind === 'acquire');
+  const brief = plan.resourceBrief;
+  const resourceActionIndex = brief ? regularActions.findIndex(({ index }) => index === brief.actionIndex) : -1;
+  if ((brief && resourceActionIndex < 0) || acquisitions.length > 1 ||
+      acquisitions.some(({ index }) => brief?.actionIndex !== index)) {
+    throw new Error('Missing or mismatched resource brief');
+  }
+  const resourceBrief = brief && { ...brief, actionIndex: resourceActionIndex };
+  return { ...plan, firstWeek, resourceBrief };
 }

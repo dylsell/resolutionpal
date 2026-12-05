@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { localDate } from './dates';
 import { normalizeResourceQuery, safeResourceUrl } from './resources';
-import { allowsWrittenAnswer, isSingleLineAnswer, questionDimensions, LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH, WRITTEN_ANSWER_LIMIT, WRITTEN_ANSWER_MIN_LENGTH } from './quiz';
+import { allowsWrittenAnswer, isPlanClarification, isSingleLineAnswer, questionDimensions, LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH, WRITTEN_ANSWER_LIMIT, WRITTEN_ANSWER_MIN_LENGTH } from './quiz';
 import type { AdaptiveJourney, SavedJourney } from './types';
 
 const STORAGE_KEY = 'resolutionpal.journey.v1';
@@ -28,7 +28,7 @@ function isDate(value: unknown): value is string {
 
 function validAdaptive(value: unknown, conversationLength: number): value is AdaptiveJourney {
   if (!value || typeof value !== 'object') return false;
-  const { step, turns, minutesPerWeek, startDate } = value as AdaptiveJourney;
+  const { step, turns, minutesPerWeek, startDate, planClarification } = value as AdaptiveJourney;
   const reviewStep = conversationLength + 2;
   if (!Number.isInteger(step) || step < 0 || step > reviewStep || !Array.isArray(turns) || turns.length > conversationLength) return false;
   if (minutesPerWeek !== null && (!Number.isInteger(minutesPerWeek) || minutesPerWeek < 5 || minutesPerWeek > 1200)) return false;
@@ -36,6 +36,7 @@ function validAdaptive(value: unknown, conversationLength: number): value is Ada
   if (step > 0 && turns.length < Math.min(step + 1, conversationLength)) return false;
   if (step > conversationLength && minutesPerWeek === null) return false;
   if (step === reviewStep && startDate === null) return false;
+  if (planClarification !== undefined && (step !== reviewStep || !isPlanClarification(planClarification))) return false;
   return turns.every((turn, index) => {
     if (!turn || typeof turn.question !== 'string' || !turn.question.trim()) return false;
     if (turn.dimension !== undefined && !questionDimensions.includes(turn.dimension)) return false;
@@ -66,10 +67,12 @@ function validSaved(value: unknown): value is SavedJourney {
   if (j.plan) {
     const p = j.plan;
     if (!['title', 'resolution', 'why', 'successMeasure', 'minimumVersion', 'obstaclePlan', 'reflection', 'encouragement'].every(k => typeof p[k as keyof typeof p] === 'string')) return false;
+    if (!Array.isArray(p.firstWeek) || !Array.isArray(p.weeklyRoutine) || !Array.isArray(p.milestones)) return false;
     if (p.resourceBrief !== undefined && p.resourceBrief !== null) {
-      const { title, purpose, query, scope } = p.resourceBrief;
+      const { title, purpose, query, scope, actionIndex } = p.resourceBrief;
       if (typeof title !== 'string' || typeof purpose !== 'string' || typeof query !== 'string'
-        || !normalizeResourceQuery(query) || (scope !== 'nearby' && scope !== 'anywhere')) return false;
+        || !normalizeResourceQuery(query) || (scope !== 'nearby' && scope !== 'anywhere')
+        || (actionIndex !== undefined && (!Number.isInteger(actionIndex) || actionIndex < 0 || actionIndex >= p.firstWeek.length))) return false;
     }
     if (p.chosenResource !== undefined && (!p.chosenResource || typeof p.chosenResource.title !== 'string'
       || typeof p.chosenResource.sourceUrl !== 'string' || !safeResourceUrl(p.chosenResource.sourceUrl))) return false;
@@ -77,7 +80,6 @@ function validSaved(value: unknown): value is SavedJourney {
       || !p.practiceGuide.every(tip => tip && typeof tip.title === 'string' && typeof tip.detail === 'string'))) return false;
     if (p.maintenance !== undefined && (!p.maintenance
       || typeof p.maintenance.checkIn !== 'string' || typeof p.maintenance.adjust !== 'string')) return false;
-    if (!Array.isArray(p.firstWeek) || !Array.isArray(p.weeklyRoutine) || !Array.isArray(p.milestones)) return false;
     if (!p.firstWeek.every(a => typeof a.title === 'string' && typeof a.detail === 'string' && typeof a.minutes === 'number')) return false;
     if (!p.weeklyRoutine.every(a => typeof a.action === 'string' && typeof a.frequency === 'string' && typeof a.minutesPerWeek === 'number')) return false;
     if (!p.milestones.every(a => [30, 60, 90].includes(a.day) && typeof a.title === 'string' && typeof a.detail === 'string')) return false;

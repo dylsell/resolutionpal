@@ -55,6 +55,17 @@ describe('resource search', () => {
     ]);
   });
 
+  it('keeps a single concrete option when the only other citation is the same listing', () => {
+    const listing = {
+      title: 'Beginner embroidery hoop kit',
+      url: 'https://maker.example.com/products/embroidery-hoop?variant=botanical',
+    };
+    expect(extractResources(citedResponse([
+      listing,
+      { ...listing, url: listing.url + '&utm_source=openai#whats-included' },
+    ]))).toEqual([{ title: listing.title, sourceUrl: listing.url }]);
+  });
+
   it('requires a successful search and public HTTPS citations', () => {
     expect(extractResources(citedResponse([
       { title: 'Unsafe URL', url: 'javascript:alert(1)' },

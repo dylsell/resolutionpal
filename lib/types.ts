@@ -15,12 +15,15 @@ export type FollowupQuestion = { id: string; question: string; options: string[]
 export type FollowupAnswer = { id: string; question: string; answer: string };
 export type PlanInput = { intake: Intake; followups: FollowupAnswer[] };
 
+export type PlanClarification = { question: string; options: string[] };
+export type PlanResultResponse = { plan: ResolutionPlan } | { clarification: PlanClarification };
+
 export type ResolutionPlan = {
   title: string;
   resolution: string;
   why: string;
   successMeasure: string;
-  firstWeek: { title: string; detail: string; minutes: number }[];
+  firstWeek: { title: string; detail: string; minutes: number; kind?: 'acquire' | 'prepare' | 'practice' }[];
   weeklyRoutine: { action: string; frequency: string; minutesPerWeek: number }[];
   minimumVersion: string;
   obstaclePlan: string;
@@ -45,6 +48,7 @@ export type AdaptiveTurn = {
 export type AdaptiveJourney = {
   step: number;
   turns: AdaptiveTurn[];
+  planClarification?: PlanClarification;
   minutesPerWeek: number | null;
   startDate: string | null;
 };
