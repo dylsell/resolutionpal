@@ -77,12 +77,6 @@ export default function ResourceFinder({ brief, selected, onChoose }: Props) {
       <h4 id="resource-finder-title">{brief.title}</h4>
       <p className="resource-finder-purpose">{brief.purpose}</p>
       <form className="resource-finder-form" onSubmit={findResources}>
-        <label htmlFor="resource-query">Search terms</label>
-        <input id="resource-query" type="search" value={query} maxLength={MAX_RESOURCE_QUERY_LENGTH}
-          autoComplete="off" aria-describedby="resource-privacy-note" onChange={event => {
-            setQuery(event.currentTarget.value);
-            resetResults();
-          }} />
         {nearby && (
           <>
             <label htmlFor="resource-area">City or neighborhood</label>
@@ -94,19 +88,28 @@ export default function ResourceFinder({ brief, selected, onChoose }: Props) {
               }} />
           </>
         )}
-        <p id="resource-privacy-note">
-          {nearby
-            ? 'Optional. Search shares these terms and the area you enter with OpenAI. Use a general area.'
-            : 'Optional. Search shares these terms with OpenAI. Use public information.'}
-        </p>
         <div className="resource-finder-actions">
-          <button className="button button-primary" type="submit" disabled={busy}>Find options</button>
+          <button className="button button-primary" type="submit" disabled={busy}>
+            {busy ? 'Looking…' : nearby ? 'Find options nearby' : 'Find a match'}
+          </button>
           {publicQuery && (
             <a className="text-button" href={resourceSearchUrl(brief.scope, publicQuery, publicArea)} target="_blank" rel="noreferrer">
               {nearby ? 'Search Google Maps' : 'Search the web'} <span aria-hidden="true">↗</span>
             </a>
           )}
         </div>
+        <p id="resource-privacy-note">
+          {nearby ? 'This shares the search and your general area with OpenAI.' : 'This shares the search terms with OpenAI.'}
+        </p>
+        <details className="resource-search-edit">
+          <summary>Edit search terms</summary>
+          <label htmlFor="resource-query">Search terms</label>
+          <input id="resource-query" type="search" value={query} maxLength={MAX_RESOURCE_QUERY_LENGTH}
+            autoComplete="off" aria-describedby="resource-privacy-note" onChange={event => {
+              setQuery(event.currentTarget.value);
+              resetResults();
+            }} />
+        </details>
       </form>
       <p className="resource-finder-status" role="status">{status}</p>
       {results.length > 0 && (
@@ -116,6 +119,7 @@ export default function ResourceFinder({ brief, selected, onChoose }: Props) {
             return (
               <li key={resource.title + resource.sourceUrl}>
                 <h5>{resource.title}</h5>
+                {resource.sourceNote && <p>{resource.sourceNote}</p>}
                 <div className="resource-finder-actions">
                   <a className="text-button" href={resource.sourceUrl} target="_blank" rel="noreferrer"
                     aria-label={'View source for ' + resource.title}>

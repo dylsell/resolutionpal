@@ -6,7 +6,7 @@ export type ResourceBrief = {
   actionIndex?: number;
 };
 
-export type ResourceResult = { title: string; sourceUrl: string };
+export type ResourceResult = { title: string; sourceUrl: string; sourceNote?: string };
 
 export const MAX_RESOURCE_QUERY_LENGTH = 160;
 export const MAX_RESOURCE_AREA_LENGTH = 72;

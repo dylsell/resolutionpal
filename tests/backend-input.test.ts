@@ -55,6 +55,44 @@ describe('input and generated plan contracts', () => {
     expect(planRequestSchema.safeParse({ ...commitment, answers: turns, clarification }).success).toBe(false);
   });
 
+  it('allows an adaptive four-answer plan and validates its optional accepted preview', () => {
+    const requestId = 'e2bcdaf0-a8a5-492a-96aa-b89585db814f';
+    const answers = Array.from({ length: 4 }, (_, index) => ({ question: `Question ${index + 1}?`, answer: `Choice ${index + 1}` }));
+    const preview = {
+      direction: 'Try projects with simple mechanisms all year.',
+      firstMove: 'Dry-fit the first two pieces of a cardboard marble run.',
+      reason: 'Start with the cardboard already on hand.',
+    };
+    const commitment = { answers, minutesPerWeek: 30, startDate: '2026-12-03', requestId, clarify: true };
+    expect(nextQuestionRequestSchema.safeParse({ answers, requestId, adaptive: true }).success).toBe(true);
+    expect(planRequestSchema.safeParse({ ...commitment, adaptive: true }).success).toBe(true);
+    expect(planRequestSchema.safeParse({ ...commitment, adaptive: true, preview }).success).toBe(true);
+    expect(planRequestSchema.safeParse({ ...commitment, adaptive: true, answers: answers.slice(0, 3) }).success).toBe(false);
+    expect(planRequestSchema.safeParse(commitment).success).toBe(false);
+    expect(planRequestSchema.safeParse({ ...commitment, adaptive: true, preview: { ...preview, direction: 'x'.repeat(121) } }).success).toBe(false);
+    expect(planRequestSchema.safeParse({ ...commitment, answers: [...answers, ...answers, ...answers.slice(0, 2)], preview }).success).toBe(false);
+  });
+
+  it('only accepts a lookup phrase that can be searched and appears in the accepted first move', () => {
+    const requestId = 'e2bcdaf0-a8a5-492a-96aa-b89585db814f';
+    const answers = Array.from({ length: 4 }, (_, index) => ({ question: `Question ${index + 1}?`, answer: `Choice ${index + 1}` }));
+    const request = { answers, minutesPerWeek: 30, startDate: '2026-12-03', requestId, adaptive: true };
+    const preview = {
+      direction: 'Get into the habit of reading after dinner.',
+      firstMove: 'Find a sample of “All Systems Red” by Martha Wells.',
+      reason: 'You like short, wry science fiction.',
+      startWith: 'lookup',
+      lookupTitle: 'All Systems Red by Martha Wells',
+    };
+    expect(planRequestSchema.parse({ ...request, preview })).toMatchObject({ preview });
+    expect(planRequestSchema.safeParse({ ...request, preview: { ...preview, startWith: 'practice' } }).success).toBe(false);
+    expect(planRequestSchema.safeParse({ ...request, preview: { ...preview, startWith: 'setup' } }).success).toBe(false);
+    expect(planRequestSchema.safeParse({ ...request, preview: { ...preview, lookupTitle: 'Another novella' } }).success).toBe(false);
+    expect(planRequestSchema.safeParse({
+      ...request, preview: { ...preview, firstMove: 'Visit https://example.com.', lookupTitle: 'https://example.com' },
+    }).success).toBe(false);
+  });
+
   it('accepts a specific goal up front and short written details in later questions', () => {
     const requestId = 'e2bcdaf0-a8a5-492a-96aa-b89585db814f';
     const turns = Array.from({ length: 10 }, (_, index) => ({

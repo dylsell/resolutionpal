@@ -1,6 +1,6 @@
 # How Resolution Pal builds a plan
 
-Resolution Pal uses the same interview, planner, and resource search for any goal. The starting choices help people who are still deciding. Someone who already has an idea can write one sentence. The interview stays at twelve questions, including the time and date choices.
+Resolution Pal uses the same interview, planner, and resource search for any goal. The starting choices help people who are still deciding. Someone who already has an idea can write one sentence. The interview can use up to twelve choices. It offers a preview as soon as Pal has enough information to recommend a direction and a first move. The person can use the proposal right away or keep refining it.
 
 ## Interview
 
@@ -10,15 +10,15 @@ The first project is a starting point for an ongoing resolution when the user wa
 
 ## Plan and follow-through
 
-The plan names one action the person controls, how to start it, and a recurring or one-time commitment that fits the time they chose. The first week includes doing the activity. It can include one step to secure an essential prerequisite. If the outcome still needs a choice at the end, the user sees one targeted question before the app shows a finished plan. The first practice step includes a short walkthrough that shows what to do, what a successful first session looks like, and an adjustment for one likely snag. An if–then response and a smaller version give the person a way back after an interruption. The year roadmap connects that attempt to later projects, changes in skill, or review points at the user’s pace. A short standalone project keeps a clear finish. Checkpoints track the same behavior or project outcome, with space to adjust as circumstances change.
+The plan leads with the next incomplete action. The first practice step includes a short walkthrough, an observable finish, and an adjustment for one likely snag. An if–then response and a smaller version give the person a way back after an interruption. The roadmap connects the first attempt to later projects, changes in skill, or review points at the user’s pace. After the first week, the plan asks what happened at the next checkpoint. The person can mark it complete, get a specific next attempt, or try a different approach. Their check-ins stay in the browser. A short standalone project keeps a clear finish.
 
-The design draws on research on approach-oriented New Year's resolutions, if–then planning, and the relationship between enjoyment and persistence. These studies inform the plan design. They do not measure the effectiveness of Resolution Pal. [Oscarsson et al.](https://doi.org/10.1371/journal.pone.0234097) · [Gollwitzer and Sheeran](https://doi.org/10.1016/S0065-2601%2806%2938002-1) · [Woolley and Fishbach](https://doi.org/10.1177/0146167216676480)
+Research on approach-oriented resolutions, if–then plans, enjoyment, and recording progress informs the design. [Oscarsson et al.](https://doi.org/10.1371/journal.pone.0234097) · [Gollwitzer and Sheeran](https://doi.org/10.1016/S0065-2601%2806%2938002-1) · [Woolley and Fishbach](https://doi.org/10.1177/0146167216676480) · [Harkin et al.](https://pubmed.ncbi.nlm.nih.gov/26479070/)
 
 ## Finding an essential resource
 
 Each first-week step that needs an outside resource must have a matching lookup. The planner supplies what to look for and a public search query next to the relevant step. People can edit that query before submitting it. An in-person search accepts a city or neighborhood. The search receives the submitted text and area. The quiz transcript and finished plan stay out of the search request.
 
-Search results use titles and URLs from the search provider's citations. The model's prose does not become a listing, product title, or price. People can open a source to check current details, choose an option to save with the first week, or use the Maps or web search link. The plan and its options stay usable if the lookup returns no results. A selected source carries into the copied plan and agent handoff.
+Search results use titles and URLs from the search provider's citations and can include a short description of what the cited page says about fit. People can open a source to check current details, choose an option to save with the first week, or use the Maps or web search link. The plan stays usable if the lookup returns no results. A selected source carries into the copied plan and agent handoff.
 
 ## Evaluating changes
 

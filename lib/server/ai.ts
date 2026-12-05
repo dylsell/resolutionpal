@@ -1,9 +1,10 @@
 import OpenAI from 'openai';
 import { zodTextFormat } from 'openai/helpers/zod';
 import { z } from 'zod';
-import { allowsWrittenAnswer, questionDimensions, QUIZ_CONVERSATION_LENGTH } from '../quiz';
-import type { FollowupQuestion, Intake, PlanInput } from '../types';
-import { annualPlanResultModelSchema, followupOutputSchema, nextQuestionModelSchema, planResultModelSchema, planSchema, QUIZ_OPTION_LIMIT, validateCoachedPlan, validatePlan, type QuizAnswer, type QuizPlanInput } from '../schemas';
+import { normalizeResourceQuery } from '../resources';
+import { ADAPTIVE_MIN_ANSWERS, allowsWrittenAnswer, isDiscoveryLookupTitle, questionDimensions, QUIZ_CONVERSATION_LENGTH } from '../quiz';
+import type { DiscoveryPreview, FollowupQuestion, Intake, PlanInput, PlanResultResponse } from '../types';
+import { adaptiveAnnualPlanResultModelSchema, adaptiveNextQuestionModelSchema, adaptivePlanResultModelSchema, annualPlanResultModelSchema, followupOutputSchema, nextQuestionModelSchema, planResultModelSchema, planSchema, QUIZ_OPTION_LIMIT, validateCoachedPlan, validatePlan, type QuizAnswer, type QuizPlanInput } from '../schemas';
 import { ServiceError } from './errors';
 import type { QuotaStore, RequestKind } from './store';
 
@@ -24,6 +25,17 @@ Name the dimension and write a decision note of fewer than 100 characters statin
 
 const horizonQuestionInstructions = `
 When asking about horizon for a broad project-based pursuit, explicitly offer a choice to try different projects, for example “A different small build every two months” or “Try a new kind of recipe each month.” This choice must fit the broader opening and interests, without using the name or type of the first project. For example, choosing a clay mug first is not evidence for a year of mugs. In the same question, offer the single finish as a separate choice, and give a realistic alternative rhythm if it fits. For a practice without discrete projects, offer distinct ways to keep doing the practice without imposing a project count.`;
+
+const discoveryInstructions = `${safety}
+Find a direction worth coming back to and a first step worth doing. Separate the original aim and time horizon from the first activity, working method, or resource. A person who likes mechanisms can choose one robot as a starter without signing up for a year of robots.
+Learn what would make a broad aim appealing before selecting a specific first activity. Ask about the reward, texture, subject, or experience the user actually wants, with short options that differentiate approaches. An option like “Tiny things that move” can change the projects in a way “Something simple” cannot. If different commitments could fit, establish the horizon before locking in a starter. Scope decisions may include a series with distinct finishes, a repeatable practice, or a one-time outcome. Offer a concrete achievable cadence where helpful, such as a different build every two months. If the user already defined the horizon, use it. Ask about the starter next if the actual activity is unclear, and confirm access where an essential item or place is involved. If they need help finding a resource, ask about a decisive criterion such as budget, accessibility, or availability before assuming a fit. A generic kit, template, class, or app is a means, not a goal.
+Use dimension enjoyment to find what is appealing, horizon to decide the scope or pace, and outcome to choose the exact first activity, even if the question also names an approach. Give concrete alternatives on one axis: for someone who likes moving mechanisms, a marble run, a hand-crank puppet, and a tiny wheeled robot are distinct finished objects. For someone who likes funny science fiction, three different first readings make sense; “a novella,” “an ebook,” and “from a library” can all describe the same choice. Do not recycle preferences already chosen. Once the activity is chosen, use resources to resolve access and method for how to do it. Use setting only when the setting materially changes what they can do. Skip questions about room, noise, or company unless their answers made one of those important.
+Format, cost, ease, or length alone does not establish what the person wants to experience. Even a broad subject can leave very different options. If that distinction would matter, ask one short question whose choices reveal a more specific subject, tone, design, or experience. Someone choosing stories might like wry near-future fiction, eerie mysteries, or warm family drama. Someone choosing movement might look forward to music, outdoor routes, or learning a skill. If the next question chooses the outcome, let its concrete starter choices reveal that difference.
+Set targetEvidence to a short exact quote from a selected answer that establishes a concrete activity or starter, or null if none. Set appeal to known with an exact quote of a substantive preference or motive, unknown if one would change the direction and is not yet known, and not_relevant only for a defined practical outcome where taste does not change the approach. Set appealEvidence to null unless known. Set scopeNeedsChoice only when the intended commitment remains meaningfully ambiguous and cannot safely be inferred from the selected answers. Set starterAccess to available only when confirmed, need_to_find when the user needs help obtaining it, not_needed when there is no important prerequisite, and unknown when one is essential but access has not been established.
+Always give one short new question ending with a question mark, its decision in under 100 characters, and three or four short tap options. Each distinct option should change the recommendation or remove a different constraint. The system asks for time allowance and start date later. Do not request location or identifying details. If a preview is ready, make the next question an optional refinement that could make the first attempt more practical or enjoyable.
+Return preview null when mayOfferPreview is false or if direction, starter, meaningful preference or purpose, or any pivotal constraint is unclear. Do not withhold it for a detail that only makes a useful recommendation slightly better. Write direction as a worthwhile commitment preserving their horizon and its pace. For a year of different projects, name their broader interest and pace in direction. Reserve the particular first object for firstMove. Write firstMove as one action and reason as a specific link to their taste, motive, or circumstances. Name the project or practice in firstMove, but give its first physical, verbal, or search action instead of simply naming the project. If that move needs unavailable access, use a feasible real experiment or help them get the essential resource. Do not assume available time, purchases, access, specific listings, or tools. In directionEvidence and fitEvidence copy exact short spans from selected answers anchoring those two claims. Keep each public field to one short line.
+Prefer startWith practice whenever the user can do or test a real piece of the chosen activity with confirmed materials or no prerequisites. If they can build and test a useful part using what they have, do that first even if completing the project requires a later purchase. Generic sorting or scheduling is not practice. Use startWith lookup only when access to a resource is essential to any meaningful first attempt.
+When startWith is lookup and starterAccess is need_to_find, preserve a specific public work the user selected. If the user gave enough criteria and you can confidently recommend one established work that fits, give that recommendation instead of making them invent a search. Include its title and creator if helpful in firstMove and copy the same name into lookupTitle. In “Find a library sample of [title] by [author]”, lookupTitle is “[title] by [author]” filled with the real name. Give no URL, invented local provider, stock, price, or availability claim. If you cannot confidently name a fit, the task calls for a local match, or the user already has access, set lookupTitle to null. A practice-first preview always has lookupTitle null.`;
 
 const planInstructions = `${safety}
 Start resolution with “I will” or “I’ll”, write it entirely in the user’s voice, and use a short title naming the overall activity or result in about five to eight words. Name the actual commitment, an achievable dose or clear finish, and a cadence if it repeats. For a year plan, the ongoing purpose is the commitment and the first project is a way to get going this week. Put the concrete starting action and its cue in the first-week actions. An acquisition or preparation step is never itself the goal. A rehearsal can make the first step easier; say when to move from rehearsal to the real action. Use their exact useful preferences, especially in written answers. Explain why the activity matters in the situation they described and what makes it worth repeating. Use details about their surroundings only where those details change how to do the activity. Propose a specific choice when they have not expressed a preference, without presenting it as a fact about their life or assuming purchases, equipment, availability, or anyone's agreement.
@@ -84,6 +96,7 @@ function validationFailure(error: unknown) {
     'Unresolved appeal': 'interview_appeal',
     'Unresolved horizon': 'interview_horizon',
     'Invalid resource evidence': 'resource_evidence',
+    'Invalid starting action': 'starting_action',
     'Unresolved resource access': 'interview_access',
     'Repeated dimension': 'interview_repeat',
     'Incomplete question': 'incomplete_question',
@@ -98,12 +111,12 @@ function validationFailure(error: unknown) {
 }
 
 /** Every billable attempt is independently reserved. Never release a reservation on an unknown outcome. */
-async function generate<T>(options: {
+async function generate<T, Result = T>(options: {
   kind: RequestKind; instructions: string; input: unknown; schema: z.ZodType<T>; formatName: string;
   maxTokens: number; reasoningEffort?: 'none' | 'low'; timeoutMs: number; attempts: number; store: QuotaStore;
-  validate: (value: T) => T;
+  validate: (value: T) => Result;
   retryFeedback?: (category: string | undefined) => string | null;
-}): Promise<T> {
+}): Promise<Result> {
   if (!process.env.OPENAI_API_KEY) throw new ServiceError('AI_UNAVAILABLE', 'Plan generation is not available yet. Your answers are saved in this browser. Please try again later.');
   const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 0, timeout: options.timeoutMs });
   const input = JSON.stringify(options.input);
@@ -194,15 +207,23 @@ function normalizeChoice(value: string) {
   return value.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(' ') ?? '';
 }
 
-export async function makeNextQuestion(answers: QuizAnswer[], store: QuotaStore) {
+type InterviewModelOutput = z.infer<ReturnType<typeof nextQuestionModelSchema>> & {
+  preview?: z.infer<ReturnType<typeof adaptiveNextQuestionModelSchema>>['preview'];
+};
+
+async function advanceInterview(answers: QuizAnswer[], store: QuotaStore, adaptive: boolean) {
   const usedDimensions = new Set(answers.map(answer => answer.dimension));
   const resourceQuestionCount = answers.filter(answer => answer.dimension === 'resources').length;
   const broadOpening = answers.length === 1 && !('source' in answers[0]);
-  // The opening buttons name broad areas. Later, a discovery question can be
-  // revisited when tapping an option did not settle the underlying decision.
-  const availableDimensions = broadOpening ? ['outcome' as const] : questionDimensions.filter(dimension =>
-    dimension === 'outcome' || dimension === 'enjoyment' || dimension === 'resources' || !usedDimensions.has(dimension)
-  );
+  // After choosing taste and scope through taps, turn the direction into a starter.
+  // A written answer can already specify the starter, so it skips this restriction.
+  const chooseStarter = adaptive && usedDimensions.has('horizon') && !usedDimensions.has('outcome')
+    && answers.every(answer => !('source' in answer));
+  const availableDimensions = broadOpening ? [adaptive ? 'enjoyment' as const : 'outcome' as const] : chooseStarter
+    ? ['outcome' as const]
+    : questionDimensions.filter(dimension =>
+      dimension === 'outcome' || dimension === 'enjoyment' || dimension === 'resources' || !usedDimensions.has(dimension)
+    );
   const answerText = answers.map(({ answer }) => normalizeChoice(answer));
   const hasEvidence = (phrase: string | null) => {
     const words = phrase && normalizeChoice(phrase);
@@ -212,13 +233,16 @@ export async function makeNextQuestion(answers: QuizAnswer[], store: QuotaStore)
     ? '\nThis turn also accepts an optional one-sentence answer. Use this option to invite a real example or nuance, while keeping the tap choices specific enough to make a plan.'
     : '';
   try {
-    const { question, options, dimension, decision } = await generate({
+    const result = await generate<InterviewModelOutput>({
       kind: 'followups',
-      instructions: `${nextQuestionInstructions}${horizonQuestionInstructions}${writtenTurn}`,
-      input: { answers, latestChoice: answers.at(-1)?.answer, remainingQuestions: QUIZ_CONVERSATION_LENGTH - answers.length },
-      schema: nextQuestionModelSchema(availableDimensions),
-      formatName: 'next_question',
-      maxTokens: 800,
+      instructions: (adaptive ? discoveryInstructions : nextQuestionInstructions + horizonQuestionInstructions) + writtenTurn,
+      input: {
+        answers, latestChoice: answers.at(-1)?.answer, remainingQuestions: QUIZ_CONVERSATION_LENGTH - answers.length,
+        ...(adaptive && { mayOfferPreview: answers.length >= ADAPTIVE_MIN_ANSWERS }),
+      },
+      schema: adaptive ? adaptiveNextQuestionModelSchema(availableDimensions) : nextQuestionModelSchema(availableDimensions),
+      formatName: adaptive ? 'discovery_question' : 'next_question',
+      maxTokens: adaptive ? 1050 : 800,
       reasoningEffort: 'low',
       timeoutMs: 12_000,
       attempts: 2,
@@ -241,13 +265,15 @@ export async function makeNextQuestion(answers: QuizAnswer[], store: QuotaStore)
           || (appeal !== 'known' && appealEvidence !== null)) {
           throw new Error('Missing interview evidence');
         }
-        const needTarget = broadOpening || !targetEvidence;
-        const needTaste = !needTarget && appeal === 'unknown';
-        const needHorizon = !needTarget && !needTaste && scopeNeedsChoice && !usedDimensions.has('horizon');
+        const needTarget = (!adaptive && broadOpening) || !targetEvidence;
+        const needTaste = adaptive
+          ? !chooseStarter && (broadOpening || appeal === 'unknown')
+          : !needTarget && appeal === 'unknown';
+        const needHorizon = (adaptive || !needTarget) && !needTaste && scopeNeedsChoice && !usedDimensions.has('horizon');
         const needAccess = !needTarget && !needTaste && !needHorizon && starterAccess === 'unknown';
-        if (needTarget && dimension !== 'outcome') throw new Error('Unresolved target');
         if (needTaste && dimension !== 'enjoyment') throw new Error('Unresolved appeal');
         if (needHorizon && dimension !== 'horizon') throw new Error('Unresolved horizon');
+        if (needTarget && !needTaste && !needHorizon && dimension !== 'outcome') throw new Error('Unresolved target');
         if (needAccess && dimension !== 'resources') throw new Error('Unresolved resource access');
         if (usedDimensions.has(dimension)
           && !(dimension === 'outcome' && needTarget)
@@ -255,13 +281,17 @@ export async function makeNextQuestion(answers: QuizAnswer[], store: QuotaStore)
           && !(dimension === 'resources' && (needAccess || resourceQuestionCount < 2))) {
           throw new Error('Repeated dimension');
         }
+        if (question.preview && (
+          answers.length < ADAPTIVE_MIN_ANSWERS || needTarget || appeal === 'unknown' || scopeNeedsChoice || needAccess ||
+          !hasEvidence(question.preview.directionEvidence) || !hasEvidence(question.preview.fitEvidence)
+        )) return { ...question, preview: null };
         return question;
       },
       retryFeedback: (category) => {
         if (category === 'interview_evidence') return '\nREPAIR: Quote evidence only from the answers, without paraphrasing it.';
         if (category === 'interview_target') return '\nREPAIR: Use outcome for an unspecified activity. Ask which concrete project or action the person wants.';
-        if (category === 'interview_appeal') return '\nREPAIR: Use enjoyment to ask about a concrete preference before discussing logistics.';
-        if (category === 'interview_horizon') return '\nREPAIR: Use horizon to ask whether the first action is a single finish or the start of a longer practice or project series.';
+        if (category === 'interview_appeal') return '\nREPAIR: Use enjoyment to ask about a concrete preference before narrowing to a project or discussing logistics.';
+        if (category === 'interview_horizon') return '\nREPAIR: Use horizon to ask whether the commitment is a single finish, a longer practice, or a varied project series.';
         if (category === 'interview_access') return '\nREPAIR: Use resources to ask if the prerequisite is already available or needs finding.';
         if (category === 'interview_repeat') return '\nREPAIR: Choose a dimension that appears nowhere in the earlier answers. Do not ask about a choice that was already made.';
         if (category === 'schema' || category === 'output_limit') {
@@ -273,13 +303,32 @@ export async function makeNextQuestion(answers: QuizAnswer[], store: QuotaStore)
         return null;
       },
     });
-    return { question, options, dimension, decision };
+    const { question, options, dimension, decision } = result;
+    const lookupTitle = result.starterAccess === 'need_to_find' && result.preview?.startWith === 'lookup'
+      && isDiscoveryLookupTitle(result.preview.lookupTitle, result.preview.firstMove) ? result.preview.lookupTitle : undefined;
+    const preview: DiscoveryPreview | undefined = result.preview
+      ? {
+        direction: result.preview.direction, firstMove: result.preview.firstMove, reason: result.preview.reason,
+        startWith: result.preview.startWith,
+        ...(lookupTitle && { lookupTitle }),
+      }
+      : undefined;
+    return { question: { question, options, dimension, decision }, ...(preview && { preview }) };
   } catch (error) {
     if (error instanceof ServiceError && error.code === 'AI_UNAVAILABLE') {
       throw new ServiceError(error.code, 'Pal couldn’t get the next question. Your choice is saved. Please try again.', error.status, error.retryAfter);
     }
     throw error;
   }
+}
+
+export async function makeNextQuestion(answers: QuizAnswer[], store: QuotaStore) {
+  const { question } = await advanceInterview(answers, store, false);
+  return question;
+}
+
+export function discoverNextQuestion(answers: QuizAnswer[], store: QuotaStore) {
+  return advanceInterview(answers, store, true);
 }
 
 const readinessInstructions = `
@@ -309,6 +358,9 @@ TIME ACCOUNTING: The entire weekly allowance is ${minutes} minutes, INCLUDING se
       if (category === 'resource_evidence') {
         return '\nREPAIR REQUIRED: For available, copy one short, exact, contiguous phrase from a single answer that confirms the person already has access. Keep its original wording. Ask for what is missing if access was not confirmed.';
       }
+      if (category === 'starting_action') {
+        return '\nREPAIR REQUIRED: The first task needs to honor the accepted preview. If startWith is practice, do its real, feasible first move with what is already available and put any later prerequisite after it. If startWith is lookup, find the named or described resource first and point the brief at that acquisition. Keep both time totals within the allowance.';
+      }
       if (category === 'invalid_plan_result') {
         return '\nREPAIR REQUIRED: Return exactly one valid plan or clarification and set the other field to null. A clarification uses a new complete question ending in ? and distinct concrete activities as choices. When a clarification answer is provided, use it to make a plan.';
       }
@@ -330,45 +382,72 @@ export async function makePlan(input: PlanInput | QuizPlanInput, store: QuotaSto
   });
 }
 
-function selectedStageMonths(horizonAnswer: string) {
+function selectedStageMonths(horizonAnswer: string, adaptive?: true) {
   const answer = normalizeChoice(horizonAnswer);
   if (/\b(not|no|never|don t)\b/.test(answer)) return;
-  const intervals: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, six: 6, other: 2 };
-  const match = answer.match(/\bevery (one|two|three|four|six|other|[1-46]) months?\b/);
+  const intervals: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, other: 2 };
+  const match = answer.match(/\bevery (one|two|three|four|five|six|other|[1-6]) months?\b/);
   const interval = match ? (intervals[match[1]] ?? Number(match[1])) : /\b(every month|once a month|monthly)\b/.test(answer) ? 1 : 0;
-  if (interval) return Array.from({ length: 12 / interval }, (_, index) => interval * (index + 1));
+  if (!interval || (!adaptive && interval === 5)) return;
+  const months = Array.from({ length: Math.floor(12 / interval) }, (_, index) => interval * (index + 1));
+  if (months.at(-1) !== 12) months.push(12);
+  return months;
 }
+
+const adaptivePlanningInstructions = `
+Build around one recommendation the user can act on. Honor the accepted preview's direction and first move where they fit the actual answers, safety and time allowance. Treat its wording as a proposed plan, never as evidence of something they already own, do or know. Use the transcript as evidence. Change the recommendation only when the chosen time, an unresolved prerequisite or the user's later answer warrants it.
+If you need another choice, ask about the one decision that stops you from giving a genuinely helpful first attempt. Offer options with a tangible difference. When more than one credible option would work, recommend one and say why it fits rather than making the person research three possibilities. Use why to connect the choice to the experience they want and mention what this approach makes easier. A decisive change in taste, experience or access should change what you recommend or how to start. Avoid generic praise and ceremonial planning steps.
+The first actionable detail should remove a decision: name the item, example, material, line to say, movement to try or observable test they can actually use. Make the opening move satisfying in its own right. With an existing cue, put the action after that cue. If an obstacle reappears, pair it with one concrete next opportunity or easier version. Explain real technique without assuming an inventory item includes parts or services they never mentioned. For uncertain necessities, surface a quick, specific check and propose an available way to begin while they find what is missing. For an established work of art, published book, known language learning material or named public resource, you may propose a real named example if confident. Never present prices, stock, provider details, URLs or unverified local listings. Use a specific public query to help the person get or sample it. If someone otherwise has to search to start, say what to compare and name the constraint that rules out a bad fit.
+Honor an accepted first move that is already feasible. In firstWeek, put it first and classify it as practice if it teaches or tests part of the chosen activity. If a later step needs materials they do not own, put that acquisition after the useful first attempt. It may come first only when there is no meaningful attempt without it. An optional accessory, delivery, or bit of research should never postpone practice. If there is an accepted lookupTitle, recommend that exact named item in the acquisition action and brief. Give one useful way to sample or obtain it. For digital formats like an ebook, audiobook, or online tutorial use scope anywhere. Asking to try a library's digital catalog does not require physical proximity.
+Use yearKind project_series only if progress involves multiple separately finished projects. Use practice for an ongoing activity without a quota, milestone for progress toward a larger annual outcome, and null for a finite one-off or a clarification. A monthly practice cue does not require twelve roadmap stages. Keep the annual plan at the chosen cadence, and keep later work open to what the person learns. Give each stage a test whose outcome could change what they do next. In every stage, nextAttempt is the physical or practical next move if they're still working toward that test. For the first stage, it follows the first week's practice and avoids repeating its steps. Adjustment is a different doable move if the original approach is a poor fit. Make both specific to this project or practice, short, safe and doable within a usual session. No separate 30-, 60- or 90-day milestones or maintenance paragraphs. Give a short reflection only if it helps their next decision.`;
 
 export async function makePlanResult(
   input: QuizPlanInput,
   store: QuotaStore,
   clarification?: { question: string; answer: string },
+  discovery?: { adaptive: true; preview?: DiscoveryPreview },
 ) {
   const options = planGenerationOptions(input.minutesPerWeek, store);
   const horizon = input.answers.findLast(turn => turn.dimension === 'horizon');
-  const stageMonths = horizon && selectedStageMonths(horizon.answer);
   const opener = input.answers[0];
   const writtenOpener = opener && 'source' in opener && opener.source === 'written';
-  const canBeFinite = !stageMonths && (horizon || writtenOpener);
+  const adaptive = discovery?.adaptive;
+  const stageMonths = horizon && selectedStageMonths(horizon.answer, adaptive);
+  const canBeFinite = (adaptive || !stageMonths) && (horizon || writtenOpener);
   const scopeInstructions = canBeFinite ? '' : '\nThe available answers call for year scope. Treat the first result as a starting point.';
+  const acceptedPreview = !clarification ? discovery?.preview : undefined;
+  const startingKind = acceptedPreview?.startWith === 'practice' ? 'practice'
+    : acceptedPreview?.startWith === 'lookup' ? 'acquire' : undefined;
+  const startingInstructions = startingKind === 'practice'
+    ? '\nThe person chose the available first practice in acceptedPreview.firstMove. Make that specific attempt firstWeek[0] of kind practice and write firstSession for it. Use only what they have at that point.'
+    : startingKind === 'acquire' ? '\nThe person chose to find a resource. Make that acquisition firstWeek[0] and point resourceBrief at it.' : '';
   const cadenceInstructions = stageMonths
-    ? `\nMatch the selected interval exactly. Return stages with these throughMonth values in order: ${stageMonths.join(', ')}. If they chose a project series, each stage is one project.`
+    ? adaptive
+      ? `\nIf the selected interval counts distinct projects, set yearKind to project_series and return stages ending at months ${stageMonths.join(', ')}. After the last full interval, use any short remainder for reflection or a revisit without adding a project. If it is just how often a practice happens, choose suitable review stages and preserve the practice cadence.`
+      : `\nMatch the selected interval exactly. Return stages with these throughMonth values in order: ${stageMonths.join(', ')}. If they chose a project series, each stage is one project.`
     : '';
-  const result = await generate({
+  const schema = adaptive
+    ? (canBeFinite ? adaptivePlanResultModelSchema : adaptiveAnnualPlanResultModelSchema)
+    : (canBeFinite ? planResultModelSchema : annualPlanResultModelSchema);
+  return generate<z.infer<typeof schema>, PlanResultResponse>({
     ...options,
-    maxTokens: 3600,
-    instructions: options.instructions + yearPathInstructions + firstSessionInstructions + readinessInstructions + annualQualityInstructions + scopeInstructions + cadenceInstructions,
+    maxTokens: adaptive ? 4200 : 3600,
+    instructions: options.instructions + yearPathInstructions + firstSessionInstructions + readinessInstructions + annualQualityInstructions +
+      (adaptive ? adaptivePlanningInstructions : '') + scopeInstructions + cadenceInstructions + startingInstructions,
     input: {
       ...input, clarification,
       openingAim: opener?.answer,
       firstActivity: input.answers.findLast(turn => turn.dimension === 'outcome')?.answer,
       chosenHorizon: horizon?.answer,
+      acceptedPreview,
     },
-    schema: canBeFinite ? planResultModelSchema : annualPlanResultModelSchema,
+    schema,
     formatName: 'resolution_plan_result',
     validate: (value) => {
       if (value.plan && !value.clarification) {
-        const plan = validateCoachedPlan(value.plan, input.minutesPerWeek);
+        const plan = validateCoachedPlan(value.plan, input.minutesPerWeek, adaptive);
+        const yearKind = 'yearKind' in value ? value.yearKind : undefined;
+        if (adaptive && (yearKind === null) !== (value.scope === 'one_off')) throw new Error('Invalid plan scope');
         if (value.scope === 'one_off') {
           const evidence = value.scopeEvidence && normalizeChoice(value.scopeEvidence);
           const explicitlyFinite = evidence && input.answers.some((turn, index) => {
@@ -380,11 +459,26 @@ export async function makePlanResult(
         } else if (plan.yearPath === null) {
           throw new Error('Invalid plan scope');
         }
-        if (stageMonths && plan.yearPath?.stages.map(stage => stage.throughMonth).join() !== stageMonths.join()) {
+        if (stageMonths && (!adaptive || yearKind === 'project_series')
+          && plan.yearPath?.stages.map(stage => stage.throughMonth).join() !== stageMonths.join()) {
           throw new Error('Invalid year path');
         }
+        if (startingKind && plan.firstWeek[0].kind !== startingKind) throw new Error('Invalid starting action');
         if (value.starterAccess === 'need_to_find' && (!plan.resourceBrief || !plan.firstWeek.some(action => action.kind === 'acquire'))) {
           throw new Error('Missing or mismatched resource brief');
+        }
+        const lookupTitle = acceptedPreview?.lookupTitle;
+        if (lookupTitle) {
+          const brief = plan.resourceBrief;
+          const acquire = brief && plan.firstWeek[brief.actionIndex];
+          if (acquire?.kind !== 'acquire' || !brief) throw new Error('Missing or mismatched resource brief');
+          const titleWords = ' ' + normalizeChoice(lookupTitle) + ' ';
+          if (!(' ' + normalizeChoice(acquire.title + ' ' + acquire.detail) + ' ').includes(titleWords)) {
+            acquire.title = 'Find ' + lookupTitle;
+          }
+          if (!(' ' + normalizeChoice(brief.query) + ' ').includes(titleWords)) {
+            brief.query = normalizeResourceQuery(lookupTitle + ' ' + brief.query) ?? lookupTitle;
+          }
         }
         if (value.starterAccess === 'available') {
           const evidence = normalizeChoice(value.resourceEvidence ?? '');
@@ -398,7 +492,8 @@ export async function makePlanResult(
             throw new Error('Invalid resource evidence');
           }
         }
-        return { ...value, plan };
+        const { steps, doneWhen, adjustIf } = plan.firstSession;
+        return { plan: { ...plan, firstSession: { steps, doneWhen, adjustIf } } };
       }
       if (value.clarification && !value.plan && !clarification) {
         const { question, options } = value.clarification;
@@ -406,15 +501,10 @@ export async function makePlanResult(
         const priorQuestions = [...input.answers, ...(clarification ? [clarification] : [])];
         if (question.endsWith('?') && !choices.includes('') && new Set(choices).size === choices.length
             && !priorQuestions.some(prior => normalizeChoice(prior.question) === normalizeChoice(question))) {
-          return value;
+          return { clarification: value.clarification };
         }
       }
       throw new Error('Invalid plan result');
     },
   });
-  if (result.plan) {
-    const { steps, doneWhen, adjustIf } = result.plan.firstSession;
-    return { plan: { ...result.plan, firstSession: { steps, doneWhen, adjustIf } } };
-  }
-  return { clarification: result.clarification! };
 }

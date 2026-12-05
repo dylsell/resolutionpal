@@ -75,7 +75,9 @@ export function buildReminderSchedule(
 
   const reviews: { date: string; title: string; detail: string }[] = [];
   if (plan.yearPath) {
+    const completed = new Set(plan.yearProgress?.checkIns.filter(entry => entry.outcome === 'met').map(entry => entry.throughMonth));
     for (const stage of plan.yearPath.stages) {
+      if (completed.has(stage.throughMonth)) continue;
       const date = checkpointDay(start, stage.throughMonth);
       if (date >= today && date < end) {
         reviews.push({

@@ -66,6 +66,23 @@ describe('resource search', () => {
     ]))).toEqual([{ title: listing.title, sourceUrl: listing.url }]);
   });
 
+  it('pairs a concise source note with its own cited result', () => {
+    const response = citedResponse([park, book]);
+    const message = response.output[1];
+    if (message.type !== 'message') throw new Error('Missing search result');
+    const content = message.content[0];
+    if (content.type !== 'output_text') throw new Error('Missing search text');
+    const text = 'Fit: The city lists a paved loop. [park]\nFit: The publisher includes a sample chapter. [book]';
+    content.text = text;
+    content.annotations = content.annotations.map((citation, index) => ({
+      ...citation, start_index: text.indexOf(index === 0 ? '[park]' : '[book]'),
+    }));
+    expect(extractResources(response)).toEqual([
+      { title: park.title, sourceUrl: park.url, sourceNote: 'The city lists a paved loop.' },
+      { title: book.title, sourceUrl: book.url, sourceNote: 'The publisher includes a sample chapter.' },
+    ]);
+  });
+
   it('requires a successful search and public HTTPS citations', () => {
     expect(extractResources(citedResponse([
       { title: 'Unsafe URL', url: 'javascript:alert(1)' },

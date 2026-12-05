@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QUIZ_PREVIEW_STEP, QUIZ_QUESTION_COUNT } from '../lib/quiz';
 import type { ResolutionPlan } from '../lib/types';
 
 const plan: ResolutionPlan = {
@@ -13,6 +14,21 @@ beforeEach(() => { vi.resetModules(); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('saved journey survives unavailable browser persistence', () => {
+  it('keeps the resolution if a stored check-in does not match its roadmap', async () => {
+    const { newJourney, readJourney } = await import('../lib/journey');
+    const annual = {
+      ...plan,
+      yearPath: { stages: [
+        { throughMonth: 6, title: 'Find a reading rhythm', detail: 'Read over tea.', check: 'Do I want to come back?' },
+        { throughMonth: 12, title: 'Choose the next book', detail: 'Try a short story.', check: 'What did I keep reading?' },
+      ] },
+    };
+    const saved = { ...newJourney(), plan: { ...annual, yearProgress: { checkIns: [{ throughMonth: 12, outcome: 'met' }] } } };
+    vi.stubGlobal('window', { localStorage: { getItem: () => JSON.stringify(saved) } });
+
+    expect(readJourney()?.plan).toEqual(annual);
+  });
+
   it('keeps the generated plan across route remount reads when a larger write exceeds quota after a draft saved', async () => {
     let disk: string | null = null;
     let full = false;
@@ -53,6 +69,62 @@ describe('adaptive quiz drafts', () => {
     options: ['First choice', 'Second choice'],
     answer: 'First choice',
   }));
+
+  const shortPreview = {
+    readyAfter: 4,
+    preview: {
+      direction: 'Make one moving sculpture every quarter',
+      firstMove: 'Build the smallest cardboard linkage you can turn by hand.',
+      reason: 'You enjoy seeing an idea move and want to reuse what you own.',
+    },
+    turns: [...answeredTurns(4), { question: 'What makes a build more fun?', options: ['Showing it', 'Solving it'] }],
+  };
+
+  it.each([QUIZ_PREVIEW_STEP, QUIZ_QUESTION_COUNT])('restores a four-answer plan preview at step %s', async step => {
+    const { newJourney, readJourney } = await import('../lib/journey');
+    const draft = {
+      ...newJourney(),
+      adaptive: {
+        ...shortPreview, step, minutesPerWeek: 30,
+        startDate: step === QUIZ_QUESTION_COUNT ? '2027-01-01' : null,
+      },
+    };
+    vi.stubGlobal('window', { localStorage: { getItem: () => JSON.stringify(draft) } });
+
+    expect(readJourney()?.adaptive).toEqual(draft.adaptive);
+  });
+
+  it('restores the named lookup with the preview', async () => {
+    const { newJourney, readJourney } = await import('../lib/journey');
+    const draft = {
+      ...newJourney(),
+      adaptive: {
+        ...shortPreview, step: QUIZ_PREVIEW_STEP, minutesPerWeek: null, startDate: null,
+        preview: {
+          direction: 'Get into the habit of reading after dinner.',
+          firstMove: 'Find a sample of “All Systems Red” by Martha Wells.',
+          reason: 'You like short, wry science fiction.',
+          startWith: 'lookup',
+          lookupTitle: 'All Systems Red by Martha Wells',
+        },
+      },
+    };
+    vi.stubGlobal('window', { localStorage: { getItem: () => JSON.stringify(draft) } });
+
+    expect(readJourney()?.adaptive?.preview).toEqual(draft.adaptive.preview);
+  });
+
+  it('rejects a ready marker from a different answer branch while keeping the plan', async () => {
+    const { newJourney, readJourney } = await import('../lib/journey');
+    const saved = {
+      ...newJourney(), plan,
+      adaptive: { ...shortPreview, readyAfter: 5, step: QUIZ_PREVIEW_STEP, minutesPerWeek: null, startDate: null },
+    };
+    vi.stubGlobal('window', { localStorage: { getItem: () => JSON.stringify(saved) } });
+
+    expect(readJourney()?.adaptive).toBeUndefined();
+    expect(readJourney()?.plan).toEqual(plan);
+  });
 
   it.each([
     { step: 6, minutesPerWeek: null, startDate: null, finished: false },

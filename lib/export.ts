@@ -39,7 +39,15 @@ export function planAsText(plan: ResolutionPlan, intake: Intake): string {
         const first = index === 0 ? 1 : stages[index - 1].throughMonth + 1;
         const months = first === stage.throughMonth ? `Month ${first}` : `Months ${first}–${stage.throughMonth}`;
         const checkpoint = formatDate(yearCheckpointDate(intake.startDate, stage.throughMonth));
-        return [months, stage.title, stage.detail, `Check in on ${checkpoint}`, stage.check].join('\n');
+        const outcome = plan.yearProgress?.checkIns.find(entry => entry.throughMonth === stage.throughMonth)?.outcome;
+        return [
+          months, stage.title, stage.detail, `Check in on ${checkpoint}`, stage.check,
+          stage.nextAttempt && `Keep going: ${stage.nextAttempt}`,
+          stage.adjustment && `Try a change: ${stage.adjustment}`,
+          outcome === 'met' && 'Marked complete',
+          outcome === 'retry' && 'My check-in: Keep going',
+          outcome === 'change' && 'My check-in: Try a change',
+        ].filter(Boolean).join('\n');
       }).join('\n\n')}`,
     ] : []),
     ...(plan.yearPath === undefined ? [

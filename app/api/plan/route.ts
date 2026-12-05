@@ -22,8 +22,10 @@ export async function POST(request: Request) {
       result = { plan: await makePlan(input, context.store) };
     } else {
       const input = { answers: body.answers, minutesPerWeek: body.minutesPerWeek, startDate: body.startDate };
-      result = body.clarify
-        ? await makePlanResult(input, context.store, body.clarification)
+      result = body.clarify || body.adaptive
+        ? await makePlanResult(input, context.store, body.clarification, body.adaptive ? {
+          adaptive: true, preview: body.preview,
+        } : undefined)
         : { plan: await makePlan(input, context.store) };
     }
     context.store.finishRequest(requestKey, 'completed');

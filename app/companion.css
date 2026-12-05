@@ -486,37 +486,6 @@
 }
 
 @media screen {
-  .first-week-checkpoint {
-    max-width: 800px;
-    margin-inline: auto;
-    padding: clamp(16px, 3vw, 26px);
-    border: 1px solid #a9cdb7;
-    border-radius: 18px;
-    background: #ecf7ed;
-  }
-
-  .checkpoint-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 12px 20px;
-  }
-
-  .checkpoint-top > div { flex: 1 1 240px; min-width: 0; }
-  .checkpoint-top h2 { font: 600 clamp(23px, 4vw, 31px)/1.2 var(--display); letter-spacing: -.35px; }
-  .checkpoint-top p { margin-top: 7px; }
-  .checkpoint-next-step { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 10px; }
-  .checkpoint-next-step strong { overflow-wrap: anywhere; }
-  .checkpoint-next-step .time-badge { white-space: nowrap; }
-  .checkpoint-instruction { max-width: 60ch; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
-  .first-week-checkpoint .button { min-height: 44px; padding: 9px 13px; }
-  .checkpoint-smaller { min-height: 44px; margin-top: 5px; font-size: 14px; }
-  .checkpoint-smaller-panel { margin-top: 3px; padding: 12px; border-radius: 12px; background: var(--paper); }
-  .checkpoint-smaller-panel p { margin: 0 0 10px; font-size: 14px; overflow-wrap: anywhere; }
-  .checkpoint-smaller-panel strong { display: block; }
-  .first-week-checkpoint + .result-actions { margin-top: 14px; }
-
   .action-completion { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; }
   .action-completion > span { display: inline-flex; align-items: center; gap: 5px; font-weight: 650; }
   .action-completion button { min-height: 44px; font-size: 14px; }
@@ -559,4 +528,67 @@
   .year-path-stage h3 { font-size: 11pt; }
   .year-path-stage > p:not(.year-path-months) { font-size: 8pt; }
   .year-path-check { margin-top: 6px; padding-top: 4px; }
+}
+
+@media screen {
+  .quiz-preview-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 12px;
+    margin-top: 18px;
+    padding: clamp(14px, 3vw, 24px);
+    border: 1px solid #c7b5ea;
+    border-radius: 20px;
+    background: #f1e9ff;
+    overflow-wrap: anywhere;
+  }
+  .quiz-preview-pal {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: #ffe3a2;
+    object-fit: contain;
+  }
+  .quiz-preview-card h2 { font: 600 clamp(22px, 3.3vw, 34px)/1.15 var(--display); }
+  .quiz-preview-card p { font-size: 15px; line-height: 1.55; color: var(--muted); }
+  .quiz-preview-card h2 + p { margin-top: 6px; }
+  .quiz-preview-card .quiz-preview-move {
+    grid-column: 1 / -1;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--paper);
+    color: var(--ink);
+  }
+  .quiz-preview-move strong { display: block; margin-bottom: 2px; color: var(--lilac-dark); }
+  .quiz-preview-time { min-width: 0; margin-top: 20px; padding: 0; border: 0; }
+  .quiz-preview-time legend { margin-bottom: 8px; font-size: 15px; font-weight: 650; }
+  .quiz-preview-time > div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; max-width: 380px; }
+  .quiz-preview-time label { position: relative; cursor: pointer; }
+  .quiz-preview-time input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .quiz-preview-time label span {
+    display: grid;
+    min-height: 44px;
+    padding: 3px;
+    place-items: center;
+    border: 1px solid #afa6b7;
+    border-radius: 10px;
+    background: var(--paper);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+  }
+  .quiz-preview-time input:checked + span { border-color: var(--lilac-dark); background: #eee3ff; color: #503388; }
+  .quiz-preview-time input:focus-visible + span { outline: 2px solid var(--lilac-dark); outline-offset: 2px; }
+  .quiz-preview-date, .quiz-preview-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; }
+  .quiz-preview-date p { font-size: 14px; color: var(--muted); }
+  .quiz-preview-date p strong { margin-right: 3px; color: var(--ink); }
+  .quiz-preview-date button { min-height: 44px; font-size: 14px; }
+  .quiz-preview-actions .button { min-height: 46px; padding: 10px 15px; font-size: 14px; white-space: normal; }
+}
+
+@media screen and (max-width: 460px) {
+  .quiz-preview-actions { display: grid; grid-template-columns: 1fr; gap: 9px; }
+  .quiz-preview-actions .button { justify-content: center; }
+  .quiz-preview-pal { width: 44px; height: 44px; }
 }

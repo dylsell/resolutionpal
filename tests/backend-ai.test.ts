@@ -22,7 +22,7 @@ vi.mock('openai', () => {
 });
 
 import OpenAI from 'openai';
-import { makeFollowups, makeNextQuestion, makePlan, makePlanResult, usageCostMicros } from '../lib/server/ai';
+import { discoverNextQuestion, makeFollowups, makeNextQuestion, makePlan, makePlanResult, usageCostMicros } from '../lib/server/ai';
 import { QuotaStore } from '../lib/server/store';
 
 const intake = { goal: 'PRIVATE_GOAL', motivation: 'PRIVATE_MOTIVATION', success: 'Finish three books', baseline: 'Rarely read', obstacle: 'Phone distraction', minutesPerWeek: 30, startDate: '2026-11-01' };
@@ -64,6 +64,133 @@ function store(dailyMicros = 5_000_000) { const result = new QuotaStore(':memory
 
 beforeEach(() => { vi.stubEnv('OPENAI_API_KEY', 'test-only-not-a-real-key'); mock.create.mockReset(); mock.configurations.length = 0; });
 afterEach(() => { stores.splice(0).forEach((db) => db.close()); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+
+describe('adaptive discovery', () => {
+  const opening = { question: 'What would you like to make room for?', answer: 'Make something' };
+  const taste = {
+    dimension: 'enjoyment' as const, decision: 'Find what makes creating feel rewarding.',
+    question: 'What would you love to see come out of your first project?',
+    options: ['A little mechanism that moves', 'Something useful for my home', 'A handmade gift'],
+  };
+  const horizon = {
+    dimension: 'horizon' as const, decision: 'Choose the scope of the year.',
+    question: 'How much making would feel like a good year?',
+    options: ['One thing to enjoy when it’s finished', 'A different little mechanism every two months', 'Tinker without a project quota'],
+  };
+  const project = {
+    dimension: 'outcome' as const, decision: 'Choose a first technique and beginner build.',
+    question: 'Which mechanism would you enjoy building first?',
+    options: ['A cardboard marble run', 'A crank-operated puppet', 'A wheeled robot'],
+  };
+  const refinement = {
+    dimension: 'friction' as const, decision: 'Plan for the most likely interruption.',
+    question: 'What usually makes a craft project stall?',
+    options: ['Missing supplies', 'Losing the next step', 'An interrupted weekend'],
+  };
+  const start = { targetEvidence: null, appeal: 'unknown', appealEvidence: null, scopeNeedsChoice: false, starterAccess: 'not_needed', preview: null };
+  const chosenTaste = { ...taste, answer: taste.options[0] };
+  const chosenScope = { ...horizon, answer: horizon.options[1] };
+  const chosenProject = { ...project, answer: project.options[0] };
+  const readyState = { ...start, targetEvidence: chosenProject.answer, appeal: 'known', appealEvidence: chosenTaste.answer };
+  const preview = {
+    direction: 'Build six small mechanisms through the year.',
+    firstMove: 'Make a cardboard marble run.',
+    reason: 'I get to see a small mechanism move using simple materials.',
+    startWith: 'practice',
+  };
+  const evidence = { directionEvidence: chosenScope.answer, fitEvidence: chosenTaste.answer, lookupTitle: null };
+
+  it('learns taste and horizon before narrowing a broad aim to a first project', async () => {
+    mock.create
+      .mockResolvedValueOnce(success({ ...start, ...taste }))
+      .mockResolvedValueOnce(success({ ...start, ...horizon, appeal: 'known', appealEvidence: chosenTaste.answer, scopeNeedsChoice: true }))
+      .mockResolvedValueOnce(success({ ...start, ...project, appeal: 'known', appealEvidence: chosenTaste.answer }));
+    const db = store();
+    await expect(discoverNextQuestion([opening], db)).resolves.toEqual({ question: taste });
+    await expect(discoverNextQuestion([opening, chosenTaste], db)).resolves.toEqual({ question: horizon });
+    await expect(discoverNextQuestion([opening, chosenTaste, chosenScope], db)).resolves.toEqual({ question: project });
+    expect(mock.create.mock.calls[0][0].text.format.schema.properties.dimension.enum).toEqual(['enjoyment']);
+    expect(mock.create.mock.calls[2][0].text.format.schema.properties.dimension.enum).toEqual(['outcome']);
+  });
+
+  it('reveals a grounded preview and leaves the next question available for refinement', async () => {
+    mock.create.mockResolvedValueOnce(success({ ...readyState, ...refinement, preview: { ...preview, ...evidence } }));
+    const answers = [opening, chosenTaste, chosenScope, chosenProject];
+    await expect(discoverNextQuestion(answers, store())).resolves.toEqual({ question: refinement, preview });
+    expect(JSON.parse(mock.create.mock.calls[0][0].input)).toMatchObject({ mayOfferPreview: true });
+  });
+
+  it('keeps a pivotal resource question available and suppresses its premature preview', async () => {
+    const resourceQuestion = {
+      dimension: 'resources', decision: 'Check which materials they can use.',
+      question: 'What materials could you start the marble run with?',
+      options: ['I have a box and tape', 'Help me find a kit', 'I can get some scrap cardboard'],
+    };
+    mock.create.mockResolvedValueOnce(success({
+      ...readyState, ...resourceQuestion, starterAccess: 'unknown', preview: { ...preview, ...evidence },
+    }));
+    await expect(discoverNextQuestion([opening, chosenTaste, chosenScope, chosenProject], store()))
+      .resolves.toEqual({ question: resourceQuestion });
+  });
+
+  it('preserves a feasible practice-first preview even when the full build needs other supplies', async () => {
+    const starter = {
+      ...preview, firstMove: 'Cut a cardboard base and test the ramp angle with the marble you already have.',
+    };
+    const answers = [opening, chosenTaste, chosenScope, chosenProject, {
+      question: 'What can you use for the first build?',
+      answer: 'I have cardboard and one marble, and need tape to finish.',
+      dimension: 'resources' as const,
+    }];
+    mock.create.mockResolvedValueOnce(success({
+      ...readyState, ...refinement, starterAccess: 'need_to_find', preview: { ...starter, ...evidence },
+    }));
+    await expect(discoverNextQuestion(answers, store())).resolves.toEqual({ question: refinement, preview: starter });
+  });
+
+  it('omits preview evidence that is unsupported or arrives before four answers', async () => {
+    mock.create
+      .mockResolvedValueOnce(success({ ...readyState, ...refinement, preview: { ...preview, ...evidence } }))
+      .mockResolvedValueOnce(success({ ...readyState, ...refinement, preview: { ...preview, ...evidence, fitEvidence: 'They already own every part.' } }));
+    const db = store();
+    await expect(discoverNextQuestion([chosenTaste, chosenScope, chosenProject], db)).resolves.toEqual({ question: refinement });
+    expect(JSON.parse(mock.create.mock.calls[0][0].input)).toMatchObject({ mayOfferPreview: false });
+    await expect(discoverNextQuestion([opening, chosenTaste, chosenScope, chosenProject], db)).resolves.toEqual({ question: refinement });
+  });
+
+  it.each([
+    { access: 'need_to_find', startWith: 'lookup', title: 'All Systems Red by Martha Wells', carried: true },
+    { access: 'available', startWith: 'lookup', title: 'All Systems Red by Martha Wells', carried: false },
+    { access: 'need_to_find', startWith: 'practice', title: 'All Systems Red by Martha Wells', carried: false },
+    { access: 'need_to_find', startWith: 'lookup', title: 'The Long Way to a Small, Angry Planet', carried: false },
+    { access: 'need_to_find', startWith: 'lookup', title: 'https://example.com', carried: false },
+  ])('carries a named resource only for a needed lookup ($access, $startWith, $title)', async ({ access, startWith, title, carried }) => {
+    const answers = [
+      { question: opening.question, answer: 'Read or learn' },
+      { question: 'What pulls you into a story?', answer: 'Wry science fiction', dimension: 'enjoyment' as const },
+      { question: 'What would you like to keep up?', answer: 'An easy evening reading habit', dimension: 'horizon' as const },
+      { question: 'What sounds good to try?', answer: 'A quick science fiction novella', dimension: 'outcome' as const },
+    ];
+    const question = {
+      dimension: 'cue', decision: 'Choose a time to try the first pages.', question: 'When could you try the first few pages?',
+      options: ['After dinner', 'Before bed', 'On a lunch break'],
+    };
+    const readingPreview = {
+      direction: 'Build an easy evening reading habit.',
+      firstMove: 'Sample “All Systems Red” by Martha Wells.',
+      reason: 'A short story with a wry narrator suits your taste.',
+      startWith,
+    };
+    mock.create.mockResolvedValueOnce(success({
+      ...start, ...question, targetEvidence: answers[3].answer, appeal: 'known', appealEvidence: answers[1].answer,
+      starterAccess: access,
+      preview: { ...readingPreview, directionEvidence: answers[2].answer, fitEvidence: answers[1].answer, lookupTitle: title },
+    }));
+    await expect(discoverNextQuestion(answers, store())).resolves.toEqual({
+      question, preview: { ...readingPreview, ...(carried && { lookupTitle: title }) },
+    });
+  });
+});
 
 describe('adaptive interview', () => {
   const opening = { question: 'What would you like to make room for?', answer: 'Learning something' };
@@ -212,6 +339,81 @@ describe('adaptive interview', () => {
 });
 
 describe('bounded model generation', () => {
+  it('keeps a monthly practice distinct from a monthly project quota and uses the accepted preview', async () => {
+    const quiz = {
+      answers: [
+        { question: 'What would you like to make time for?', answer: 'Read or learn' },
+        { question: 'What kind of story works for you?', answer: 'A mystery with a small cast' },
+        { question: 'How should this fit your year?', answer: 'Read for pleasure monthly', dimension: 'horizon' as const },
+        { question: 'What can you start with?', answer: 'A mystery already on my shelf' },
+      ],
+      minutesPerWeek: 30, startDate: '2027-01-01',
+    };
+    const preview = {
+      direction: 'Read a mystery for pleasure each month',
+      firstMove: 'Try the mystery already on your shelf.',
+      reason: 'A small cast makes it easier to return after a break.',
+      startWith: 'practice' as const,
+    };
+    const { milestones: _milestones, maintenance: _maintenance, ...activePlan } = coachedPlan;
+    const yearPath = {
+      stages: [
+        { throughMonth: 6, title: 'Return to the mystery', detail: 'Keep the same monthly cue.', check: 'Do you want to open it again?', nextAttempt: 'Read the next scene where a clue appears.', adjustment: 'Try a shorter mystery with one narrator.' },
+        { throughMonth: 12, title: 'Keep it enjoyable', detail: 'Keep the time that felt natural.', check: 'Which stories did you most want to return to?', nextAttempt: 'Try a different mystery from the same author.', adjustment: 'Try a short story in the same series.' },
+      ],
+    };
+    const envelope = {
+      ...yearlyScope, yearKind: 'practice', clarification: null, resourceEvidence: null, starterAccess: 'not_needed',
+      plan: withModelRecipe({ ...activePlan, yearPath }),
+    };
+    mock.create.mockResolvedValueOnce(success(envelope)).mockResolvedValueOnce(success({
+      ...envelope, plan: withModelRecipe({ ...activePlan, yearPath, firstWeek: [activePlan.firstWeek[2]] }),
+    }));
+    const result = await makePlanResult(quiz, store(), undefined, { adaptive: true, preview });
+    expect(result).toMatchObject({ plan: { yearPath, milestones: [], firstWeek: [{ kind: 'practice' }] } });
+    expect(JSON.parse(mock.create.mock.calls[0][0].input).acceptedPreview).toEqual(preview);
+    expect(mock.create).toHaveBeenCalledTimes(2);
+    expect(mock.create.mock.calls[1][0].instructions).toContain('first task needs to honor the accepted preview');
+  });
+
+  it('keeps the named resource in an accepted preview through acquisition and lookup', async () => {
+    const quiz = {
+      answers: [
+        { question: 'What would you like to make time for?', answer: 'Read or learn' },
+        { question: 'What kind of story do you enjoy?', answer: 'Short, funny sci-fi' },
+        { question: 'How often do you want to read?', answer: 'Twice a week' },
+        { question: 'What do you want to start with?', answer: 'Help me find a short ebook' },
+      ],
+      minutesPerWeek: 30, startDate: '2027-01-01',
+    };
+    const preview = {
+      direction: 'Read some short sci-fi after dinner',
+      firstMove: 'Read a sample of All Systems Red.',
+      reason: 'A fast, dry opening fits what you enjoy.',
+      lookupTitle: 'All Systems Red',
+    };
+    const { milestones: _milestones, maintenance: _maintenance, ...activePlan } = coachedPlan;
+    const yearPath = {
+      stages: coachedPlan.yearPath.stages.map(stage => ({
+        ...stage, nextAttempt: 'Read the next scene after dinner.', adjustment: 'Try a short story with the same kind of humor.',
+      })),
+    };
+    const acquire = { kind: 'acquire', title: 'Sample an ebook', detail: 'Look for an ebook sample or library preview.', minutes: 5 };
+    const resourceBrief = {
+      title: 'Find a free sample', purpose: 'Try the first pages to see if the voice fits.',
+      query: 'ebook library first pages sample', scope: 'anywhere', actionIndex: 0,
+    };
+    const envelope = { ...yearlyScope, yearKind: 'practice', clarification: null, resourceEvidence: null, starterAccess: 'need_to_find' };
+    mock.create.mockResolvedValueOnce(success({ ...envelope, plan: withModelRecipe({
+      ...activePlan, yearPath, firstWeek: [acquire, coachedPlan.firstWeek[2]], resourceBrief,
+    }) }));
+
+    const result = await makePlanResult(quiz, store(), undefined, { adaptive: true, preview });
+    expect(result).toMatchObject({ plan: { resourceBrief: { query: 'All Systems Red ebook library first pages sample' } } });
+    expect('plan' in result && result.plan.firstWeek[0].title).toBe('Find All Systems Red');
+    expect(mock.create).toHaveBeenCalledTimes(1);
+  });
+
   it('preserves a domain-neutral lookup for an essential resource', async () => {
     const projectPlan = {
       ...plan,

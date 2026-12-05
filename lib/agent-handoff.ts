@@ -40,7 +40,7 @@ export function planAsAgentHandoff(
         : plan.yearPath === undefined && '- There are no future weekly check-ins in this plan year. Ask me for a fresh start date if I want to set up a new schedule.',
       ...schedule.reviews.map(({ date, title }) => `- **${date}** · ${title}`),
       finite && !schedule.kickoff && '- Ask me whether a one-time check-in would help me finish.',
-      plan.yearPath && schedule.reviews.length === 0 && '- The plan-year checkpoints have passed. Ask me what I would like to do next.',
+      plan.yearPath && schedule.reviews.length === 0 && '- No upcoming checkpoints are scheduled. Ask me what I would like to do next.',
     ].filter(Boolean).join('\n'),
     '## What to do at a check-in',
     [
@@ -48,7 +48,7 @@ export function planAsAgentHandoff(
       (schedule.weekly || plan.yearPath === undefined) &&
         '- Each week, ask one short question about what I actually did. Use my plan’s progress measure and suggest the next action and its cue.',
       !finite && '- If I missed a week, offer my busy-week version and help me pick the next realistic cue. Skip catch-up tasks and streak resets.',
-      plan.yearPath && '- On each checkpoint date, use that stage’s check and help me choose a realistic next action. Use the same progress measure through the year.',
+      plan.yearPath && '- On each checkpoint date, ask what happened and use that stage’s check. If I’m still working on it, suggest its next attempt. If the approach needs to change, suggest its adjustment. If it is complete, help me choose how to start the next stage.',
       plan.yearPath === undefined &&
         '- On review dates, help me look at the same measure. If the routine keeps slipping, suggest a smaller version or a better cue. If the goal is finished, ask if I want to close it out.',
     ].filter(Boolean).join('\n'),

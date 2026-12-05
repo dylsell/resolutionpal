@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { funnelEvents } from './types';
 import { MAX_RESOURCE_QUERY_LENGTH, normalizeResourceQuery } from './resources';
 import {
-  allowsWrittenAnswer, isSingleLineAnswer, questionDimensions, type QuestionDimension, LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH,
+  ADAPTIVE_MIN_ANSWERS, allowsWrittenAnswer, isDiscoveryLookupTitle, isSingleLineAnswer, questionDimensions, type QuestionDimension, LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH,
   WRITTEN_ANSWER_LIMIT, WRITTEN_ANSWER_MIN_LENGTH,
 } from './quiz';
 
@@ -44,6 +44,7 @@ function validAnswerModes(answers: QuizAnswer[]) {
 export const nextQuestionRequestSchema = z.object({
   answers: z.array(quizAnswerSchema).min(1).max(QUIZ_CONVERSATION_LENGTH - 1)
     .refine(validAnswerModes, 'This question uses a listed choice.'),
+  adaptive: z.literal(true).optional(),
   requestId: z.uuid(),
 }).strict();
 export const QUIZ_OPTION_LIMIT = 72;
@@ -63,6 +64,30 @@ export function nextQuestionModelSchema(available: QuestionDimension[]) {
   }).strict();
 }
 
+const discoveryPreviewFields = z.object({
+  direction: text(120),
+  firstMove: text(170),
+  reason: text(150),
+}).strict();
+const previewStartSchema = z.enum(['practice', 'lookup']);
+const discoveryPreviewSchema = discoveryPreviewFields.extend({
+  startWith: previewStartSchema.optional(),
+  lookupTitle: text(MAX_RESOURCE_QUERY_LENGTH).optional(),
+}).refine(({ firstMove, startWith, lookupTitle }) =>
+  lookupTitle === undefined || (startWith !== 'practice' && isDiscoveryLookupTitle(lookupTitle, firstMove)),
+  'The lookup title must appear in the first move, which must involve finding the resource.');
+
+export function adaptiveNextQuestionModelSchema(available: QuestionDimension[]) {
+  return nextQuestionModelSchema(available).extend({
+    preview: discoveryPreviewFields.extend({
+      directionEvidence: text(160),
+      fitEvidence: text(160),
+      startWith: previewStartSchema,
+      lookupTitle: text(MAX_RESOURCE_QUERY_LENGTH).nullable(),
+    }).nullable(),
+  });
+}
+
 const legacyPlanRequestSchema = z.object({
   intake: intakeSchema,
   followups: z.array(z.object({ id: z.enum(['q1', 'q2']), question: text(350), answer: text(1000) }).strict()).length(2)
@@ -70,11 +95,10 @@ const legacyPlanRequestSchema = z.object({
   requestId: z.uuid(),
 }).strict();
 const quizPlanRequestSchema = z.object({
-  // An open tab from the previous release can finish its six-answer quiz.
-  answers: z.array(quizAnswerSchema).min(LEGACY_QUIZ_CONVERSATION_LENGTH).max(QUIZ_CONVERSATION_LENGTH).refine(
-    (answers) => answers.length === QUIZ_CONVERSATION_LENGTH || answers.length === LEGACY_QUIZ_CONVERSATION_LENGTH,
-    'Finish the quiz before making a plan.',
-  ).refine(validAnswerModes, 'This question uses a listed choice.'),
+  answers: z.array(quizAnswerSchema).min(ADAPTIVE_MIN_ANSWERS).max(QUIZ_CONVERSATION_LENGTH)
+    .refine(validAnswerModes, 'This question uses a listed choice.'),
+  adaptive: z.literal(true).optional(),
+  preview: discoveryPreviewSchema.optional(),
   minutesPerWeek: intakeSchema.shape.minutesPerWeek,
   startDate: date,
   clarify: z.literal(true).optional(),
@@ -83,9 +107,14 @@ const quizPlanRequestSchema = z.object({
     answer: text(QUIZ_OPTION_LIMIT),
   }).strict().optional(),
   requestId: z.uuid(),
-}).strict().refine(body => body.clarify || !body.clarification, 'Complete the project choice before making a plan.');
+}).strict()
+  // Open tabs from earlier releases can still finish their original quiz.
+  .refine(body => body.adaptive || body.answers.length === QUIZ_CONVERSATION_LENGTH ||
+    body.answers.length === LEGACY_QUIZ_CONVERSATION_LENGTH, 'Finish the quiz before making a plan.')
+  .refine(body => body.adaptive || !body.preview, 'A preview requires the adaptive interview.')
+  .refine(body => body.clarify || !body.clarification, 'Complete the project choice before making a plan.');
 export const planRequestSchema = z.union([quizPlanRequestSchema, legacyPlanRequestSchema]);
-export type QuizPlanInput = Omit<z.infer<typeof quizPlanRequestSchema>, 'requestId' | 'clarify' | 'clarification'>;
+export type QuizPlanInput = Omit<z.infer<typeof quizPlanRequestSchema>, 'requestId' | 'clarify' | 'clarification' | 'adaptive' | 'preview'>;
 
 const routineActionSchema = z.object({
   action: text(180), frequency: text(100), minutesPerWeek: z.number().int().min(1).max(10080),
@@ -149,6 +178,27 @@ export const annualPlanResultModelSchema = planResultModelSchema.extend({
   plan: coachedPlanSchema.extend({ yearPath: coachedPlanSchema.shape.yearPath.unwrap() }).nullable(),
 });
 
+const activeYearPathSchema = coachedPlanSchema.shape.yearPath.unwrap().extend({
+  stages: z.array(coachedPlanSchema.shape.yearPath.unwrap().shape.stages.element.extend({
+    nextAttempt: text(150), adjustment: text(150),
+  })).min(2).max(12),
+});
+
+const adaptivePlanSchema = coachedPlanSchema.omit({ milestones: true, maintenance: true }).extend({
+  yearPath: activeYearPathSchema.nullable(),
+});
+
+export const adaptivePlanResultModelSchema = planResultModelSchema.extend({
+  yearKind: z.enum(['project_series', 'practice', 'milestone']).nullable(),
+  plan: adaptivePlanSchema.nullable(),
+});
+
+export const adaptiveAnnualPlanResultModelSchema = adaptivePlanResultModelSchema.extend({
+  scope: z.literal('year'),
+  scopeEvidence: z.null(),
+  plan: adaptivePlanSchema.extend({ yearPath: activeYearPathSchema }).nullable(),
+});
+
 export const campaignSchema = z.enum(['linkedin-launch', 'personal-site', 'direct']);
 export const eventSchema = z.object({
   event: z.enum(funnelEvents),
@@ -159,8 +209,8 @@ export function validatePlan(value: unknown, minutesPerWeek: number) {
   return validatePlanActions(planSchema.parse(value), minutesPerWeek);
 }
 
-export function validateCoachedPlan(value: unknown, minutesPerWeek: number) {
-  const generated = coachedPlanSchema.parse(value);
+export function validateCoachedPlan(value: unknown, minutesPerWeek: number, adaptive?: true) {
+  const generated = (adaptive ? adaptivePlanSchema : coachedPlanSchema).parse(value);
   const weeklyRoutine = generated.weeklyRoutine.map(action => ({
     ...action, minutesPerWeek: action.sessionsPerWeek * action.minutesPerSession,
   }));
@@ -184,11 +234,18 @@ export function validateCoachedPlan(value: unknown, minutesPerWeek: number) {
   if (coachingLines.includes('') || new Set(coachingLines).size !== coachingLines.length) {
     throw new Error('Invalid first session');
   }
-  return { ...plan, firstSession: { ...plan.firstSession, doneWhen } };
+  return {
+    ...plan,
+    milestones: 'milestones' in generated ? generated.milestones : [],
+    firstSession: { ...plan.firstSession, doneWhen },
+  };
 }
 
-function validatePlanActions<T extends z.infer<typeof planBaseSchema>>(plan: T, minutesPerWeek: number) {
-  if (plan.milestones.map((milestone) => milestone.day).join(',') !== '30,60,90') throw new Error('Invalid milestones');
+type PlanActions = Pick<z.infer<typeof planBaseSchema>, 'firstWeek' | 'weeklyRoutine' | 'resourceBrief'> &
+  Partial<Pick<z.infer<typeof planBaseSchema>, 'milestones'>>;
+
+function validatePlanActions<T extends PlanActions>(plan: T, minutesPerWeek: number) {
+  if (plan.milestones && plan.milestones.map((milestone) => milestone.day).join(',') !== '30,60,90') throw new Error('Invalid milestones');
   // Recovery stays useful elsewhere in the plan. It is not a scheduled first-week task.
   const conditionalCue = /^(?:if\b|on (?:a |your )?(?:busy|difficult) (?:day|week)\b|when (?:i am|i feel|i['’]m|you are|you feel|you['’]re) (?:too tired|too busy|exhausted|overwhelmed|low on energy)\b)/i;
   const fallbackTask = /^(?:use|try|do|practice) (?:the |your )?(?:fallback|backup|minimum|(?:tired[- ]night|busy[- ]week|low[- ]energy) version)\b/i;

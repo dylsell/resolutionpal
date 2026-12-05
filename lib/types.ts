@@ -37,9 +37,13 @@ export type YearStage = {
   title: string;
   detail: string;
   check: string;
+  nextAttempt?: string;
+  adjustment?: string;
 };
 
 export type YearPath = { stages: YearStage[] };
+export type YearCheckInOutcome = 'met' | 'retry' | 'change';
+export type YearProgress = { checkIns: { throughMonth: number; outcome: YearCheckInOutcome }[] };
 
 export type ResolutionPlan = {
   title: string;
@@ -54,6 +58,7 @@ export type ResolutionPlan = {
   milestones: { day: 30 | 60 | 90; title: string; detail: string }[];
   firstSession?: FirstSession;
   yearPath?: YearPath | null;
+  yearProgress?: YearProgress;
   practiceGuide?: { title: string; detail: string }[];
   resourceBrief?: ResourceBrief | null;
   chosenResource?: ResourceResult;
@@ -71,9 +76,19 @@ export type AdaptiveTurn = {
   source?: 'written';
 };
 
+export type DiscoveryPreview = {
+  direction: string;
+  firstMove: string;
+  reason: string;
+  startWith?: 'practice' | 'lookup';
+  lookupTitle?: string;
+};
+
 export type AdaptiveJourney = {
   step: number;
   turns: AdaptiveTurn[];
+  readyAfter?: number;
+  preview?: DiscoveryPreview;
   planClarification?: PlanClarification;
   resolvedPlanClarification?: { question: string; answer: string };
   minutesPerWeek: number | null;

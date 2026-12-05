@@ -53,14 +53,13 @@ export default function Landing() {
           </div>
           <div className="pal-example-card">
             <div className="pal-example-top"><span><Leaf size={17} /> A LITTLE LOOK AHEAD</span><span className="pal-example-label">Example plan</span></div>
-            <h2>More pages.<br /><span>Less scrolling.</span></h2>
-            <div className="pal-example-week"><strong>MY FIRST WEEK</strong><span>45 minutes. That’s all.</span></div>
+            <h2>Make time<br /><span>for good sci-fi.</span></h2>
+            <div className="pal-example-week"><strong>MY FIRST WEEK</strong><span>Two 10-minute reads</span></div>
             <ul>
-              <li><span className="pal-example-check"><Check size={13} /></span><span>Pick a book I’m excited about</span><small>10m</small></li>
-              <li><span className="pal-example-check"><Check size={13} /></span><span>Give it a spot by my favorite chair</span><small>5m</small></li>
-              <li><span className="pal-example-check"><Check size={13} /></span><span>Read 10 minutes, three times</span><small>30m</small></li>
+              <li><span className="pal-example-check"><Check size={13} /></span><span>Start with <em>All Systems Red</em> for quick, wry sci-fi</span></li>
+              <li><span className="pal-example-check"><Check size={13} /></span><span>Read a little after the dishes, twice</span><small>20m</small></li>
             </ul>
-            <div className="pal-example-kindness"><Heart size={17} /> Busy week? One page still counts.</div>
+            <div className="pal-example-kindness"><Heart size={17} /> If I want to know what happens next, keep reading.</div>
           </div>
           <div className="pal-progress-seal"><Spark size={19} /><span>A little<br />progress is</span><strong>a big deal.</strong></div>
         </div>

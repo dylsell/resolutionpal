@@ -1,5 +1,5 @@
 import { nextQuestionRequestSchema } from '@/lib/schemas';
-import { makeNextQuestion } from '@/lib/server/ai';
+import { discoverNextQuestion, makeNextQuestion } from '@/lib/server/ai';
 import { apiError, checkOrigin, createContext, json, readJson, type RequestContext } from '@/lib/server/http';
 
 export const runtime = 'nodejs';
@@ -15,9 +15,11 @@ export async function POST(request: Request) {
     const key = context.hash(`request:${body.requestId}`);
     context.store.beginRequest(key, 'followups', context);
     requestKey = key;
-    const question = await makeNextQuestion(body.answers, context.store);
+    const result = body.adaptive
+      ? await discoverNextQuestion(body.answers, context.store)
+      : { question: await makeNextQuestion(body.answers, context.store) };
     context.store.finishRequest(requestKey, 'completed');
-    return json({ question }, 200, context);
+    return json(result, 200, context);
   } catch (error) {
     if (context && requestKey) {
       try { context.store.finishRequest(requestKey, 'failed'); }

@@ -43,4 +43,8 @@
 
   .resource-finder-results li { padding: 12px; border: 1px solid #dfd4ed; border-radius: 10px; background: var(--paper); }
   .resource-finder-results h5 { margin-bottom: 8px; font-weight: 650; overflow-wrap: anywhere; }
+  .resource-finder-results li p { margin-bottom: 8px; font-size: 14px; overflow-wrap: anywhere; }
+  .resource-search-edit summary { width: fit-content; padding: 10px 0; cursor: pointer; }
+  .resource-search-edit label, .resource-search-edit input { display: block; }
+  .resource-search-edit input { margin-top: 5px; }
 }

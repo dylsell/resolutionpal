@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { localDate } from './dates';
 import { normalizeResourceQuery, safeResourceUrl } from './resources';
-import { allowsWrittenAnswer, isPlanClarification, isResolvedPlanClarification, isSingleLineAnswer, questionDimensions, LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH, WRITTEN_ANSWER_LIMIT, WRITTEN_ANSWER_MIN_LENGTH } from './quiz';
+import { ADAPTIVE_MIN_ANSWERS, allowsWrittenAnswer, isDiscoveryPreview, isPlanClarification, isResolvedPlanClarification, isSingleLineAnswer, questionDimensions, LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH, QUIZ_PREVIEW_STEP, WRITTEN_ANSWER_LIMIT, WRITTEN_ANSWER_MIN_LENGTH } from './quiz';
 import type { AdaptiveJourney, SavedJourney } from './types';
+import { isYearProgress } from './year-progress';
 
 const STORAGE_KEY = 'resolutionpal.journey.v1';
 let memoryJourney: SavedJourney | null = null;
@@ -28,24 +29,34 @@ function isDate(value: unknown): value is string {
 
 function validAdaptive(value: unknown, conversationLength: number): value is AdaptiveJourney {
   if (!value || typeof value !== 'object') return false;
-  const { step, turns, minutesPerWeek, startDate, planClarification, resolvedPlanClarification } = value as AdaptiveJourney;
+  const { step, turns, minutesPerWeek, startDate, readyAfter, preview, planClarification, resolvedPlanClarification } = value as AdaptiveJourney;
   const reviewStep = conversationLength + 2;
-  if (!Number.isInteger(step) || step < 0 || step > reviewStep || !Array.isArray(turns) || turns.length > conversationLength) return false;
+  const previewStep = conversationLength === QUIZ_CONVERSATION_LENGTH && step === QUIZ_PREVIEW_STEP;
+  if (!Number.isInteger(step) || step < 0 || (!previewStep && step > reviewStep) || !Array.isArray(turns) || turns.length > conversationLength) return false;
   if (minutesPerWeek !== null && (!Number.isInteger(minutesPerWeek) || minutesPerWeek < 5 || minutesPerWeek > 1200)) return false;
   if (startDate !== null && !isDate(startDate)) return false;
-  if (step > 0 && turns.length < Math.min(step + 1, conversationLength)) return false;
-  if (step > conversationLength && minutesPerWeek === null) return false;
+  const answered = turns.filter(turn => Boolean(turn?.answer)).length;
+  const previewReady = conversationLength === QUIZ_CONVERSATION_LENGTH && readyAfter !== undefined
+    && Number.isInteger(readyAfter) && readyAfter >= ADAPTIVE_MIN_ANSWERS && readyAfter < conversationLength
+    && answered === readyAfter && turns.length === readyAfter + 1 && isDiscoveryPreview(preview);
+  if ((previewStep || readyAfter !== undefined || preview !== undefined) && !previewReady) return false;
+  const ready = answered === conversationLength || previewReady;
+  if (step < conversationLength && step > 0 && turns.length <= step) return false;
+  if (step >= conversationLength && !ready) return false;
+  if (!previewStep && step > conversationLength && minutesPerWeek === null) return false;
   if (step === reviewStep && startDate === null) return false;
   if (planClarification !== undefined && (step !== reviewStep || !isPlanClarification(planClarification))) return false;
   if (resolvedPlanClarification !== undefined && (!isResolvedPlanClarification(resolvedPlanClarification)
-      || turns.length !== conversationLength || turns.some(turn => !turn?.answer))) return false;
+      || !ready)) return false;
   return turns.every((turn, index) => {
     if (!turn || typeof turn.question !== 'string' || !turn.question.trim()) return false;
     if (turn.dimension !== undefined && !questionDimensions.includes(turn.dimension)) return false;
     if (turn.decision !== undefined && (typeof turn.decision !== 'string' || !turn.decision.trim() || turn.decision.length > 180)) return false;
     if (!Array.isArray(turn.options) || turn.options.length < 2 || turn.options.length > 12) return false;
     if (!turn.options.every(option => typeof option === 'string' && option.trim())) return false;
-    if (turn.answer === undefined) return turn.source === undefined && index >= step && index === turns.length - 1;
+    if (turn.answer === undefined) {
+      return turn.source === undefined && index === turns.length - 1 && (index >= step || (previewReady && index === readyAfter));
+    }
     if (turn.source === 'written') {
       return allowsWrittenAnswer(index)
         && typeof turn.answer === 'string'
@@ -102,7 +113,9 @@ function validSaved(value: unknown): value is SavedJourney {
         || stages.at(-1)?.throughMonth !== 12
         || !stages.every((stage, index) => stage && Number.isInteger(stage.throughMonth)
           && stage.throughMonth > (stages[index - 1]?.throughMonth ?? 0) && stage.throughMonth <= 12
-          && [stage.title, stage.detail, stage.check].every(value => typeof value === 'string' && !!value.trim()))) return false;
+          && [stage.title, stage.detail, stage.check].every(value => typeof value === 'string' && !!value.trim())
+          && [stage.nextAttempt, stage.adjustment].every(value => value === undefined
+            || (typeof value === 'string' && !!value.trim() && value.length <= 150)))) return false;
     }
     if (p.practiceGuide !== undefined && (!Array.isArray(p.practiceGuide) || p.practiceGuide.length !== 2
       || !p.practiceGuide.every(tip => tip && typeof tip.title === 'string' && typeof tip.detail === 'string'))) return false;
@@ -122,6 +135,9 @@ export function readJourney(): SavedJourney | null {
   const parsed: unknown = JSON.parse(saved);
   if (!validSaved(parsed)) return memoryJourney;
   if (memoryJourney && Date.parse(memoryJourney.updatedAt) >= Date.parse(parsed.updatedAt)) return memoryJourney;
+  if (parsed.plan?.yearProgress !== undefined && !isYearProgress(parsed.plan.yearProgress, parsed.plan.yearPath)) {
+    delete parsed.plan.yearProgress;
+  }
   const adaptive: unknown = parsed.adaptive;
   if (!validAdaptive(adaptive, QUIZ_CONVERSATION_LENGTH)) {
     if (validAdaptive(adaptive, LEGACY_QUIZ_CONVERSATION_LENGTH)) {
