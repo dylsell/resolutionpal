@@ -339,7 +339,7 @@ describe('adaptive interview', () => {
 });
 
 describe('bounded model generation', () => {
-  it('keeps a monthly practice distinct from a monthly project quota and uses the accepted preview', async () => {
+  it('keeps a monthly practice distinct from a monthly project quota and treats the preview first action as guidance', async () => {
     const quiz = {
       answers: [
         { question: 'What would you like to make time for?', answer: 'Read or learn' },
@@ -366,14 +366,11 @@ describe('bounded model generation', () => {
       ...yearlyScope, yearKind: 'practice', clarification: null, resourceEvidence: null, starterAccess: 'not_needed',
       plan: withModelRecipe({ ...activePlan, yearPath }),
     };
-    mock.create.mockResolvedValueOnce(success(envelope)).mockResolvedValueOnce(success({
-      ...envelope, plan: withModelRecipe({ ...activePlan, yearPath, firstWeek: [activePlan.firstWeek[2]] }),
-    }));
+    mock.create.mockResolvedValueOnce(success(envelope));
     const result = await makePlanResult(quiz, store(), undefined, { adaptive: true, preview });
-    expect(result).toMatchObject({ plan: { yearPath, milestones: [], firstWeek: [{ kind: 'practice' }] } });
+    expect(result).toMatchObject({ plan: { yearPath, milestones: [], firstWeek: activePlan.firstWeek } });
     expect(JSON.parse(mock.create.mock.calls[0][0].input).acceptedPreview).toEqual(preview);
-    expect(mock.create).toHaveBeenCalledTimes(2);
-    expect(mock.create.mock.calls[1][0].instructions).toContain('first task needs to honor the accepted preview');
+    expect(mock.create).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the named resource in an accepted preview through acquisition and lookup', async () => {

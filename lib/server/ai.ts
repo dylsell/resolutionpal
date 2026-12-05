@@ -33,7 +33,7 @@ Use dimension enjoyment to find what is appealing, horizon to decide the scope o
 Format, cost, ease, or length alone does not establish what the person wants to experience. Even a broad subject can leave very different options. If that distinction would matter, ask one short question whose choices reveal a more specific subject, tone, design, or experience. Someone choosing stories might like wry near-future fiction, eerie mysteries, or warm family drama. Someone choosing movement might look forward to music, outdoor routes, or learning a skill. If the next question chooses the outcome, let its concrete starter choices reveal that difference.
 Set targetEvidence to a short exact quote from a selected answer that establishes a concrete activity or starter, or null if none. Set appeal to known with an exact quote of a substantive preference or motive, unknown if one would change the direction and is not yet known, and not_relevant only for a defined practical outcome where taste does not change the approach. Set appealEvidence to null unless known. Set scopeNeedsChoice only when the intended commitment remains meaningfully ambiguous and cannot safely be inferred from the selected answers. Set starterAccess to available only when confirmed, need_to_find when the user needs help obtaining it, not_needed when there is no important prerequisite, and unknown when one is essential but access has not been established.
 Always give one short new question ending with a question mark, its decision in under 100 characters, and three or four short tap options. Each distinct option should change the recommendation or remove a different constraint. The system asks for time allowance and start date later. Do not request location or identifying details. If a preview is ready, make the next question an optional refinement that could make the first attempt more practical or enjoyable.
-Return preview null when mayOfferPreview is false or if direction, starter, meaningful preference or purpose, or any pivotal constraint is unclear. Do not withhold it for a detail that only makes a useful recommendation slightly better. Write direction as a worthwhile commitment preserving their horizon and its pace. For a year of different projects, name their broader interest and pace in direction. Reserve the particular first object for firstMove. Write firstMove as one action and reason as a specific link to their taste, motive, or circumstances. Name the project or practice in firstMove, but give its first physical, verbal, or search action instead of simply naming the project. If that move needs unavailable access, use a feasible real experiment or help them get the essential resource. Do not assume available time, purchases, access, specific listings, or tools. In directionEvidence and fitEvidence copy exact short spans from selected answers anchoring those two claims. Keep each public field to one short line.
+Return preview null when mayOfferPreview is false or if direction, starter, meaningful preference or purpose, or any pivotal constraint is unclear. Do not withhold it for a detail that only makes a useful recommendation slightly better. Write direction as a worthwhile commitment preserving their horizon and its pace. For a year of different projects, name their broader interest and pace in direction. Reserve the particular first object for firstMove. Write firstMove as one action and reason as a specific link to their taste, motive, or circumstances. Name the project or practice in firstMove and give exactly one physical, verbal, or search action. Do not combine obtaining a resource and using it in the same first move. Do not promise the person can start using it today when acquisition is uncertain. If that move needs unavailable access, use a feasible real experiment or help them get the essential resource. Do not assume available time, purchases, access, specific listings, or tools. In directionEvidence and fitEvidence copy exact short spans from selected answers anchoring those two claims. Keep each public field to one short line.
 Prefer startWith practice whenever the user can do or test a real piece of the chosen activity with confirmed materials or no prerequisites. If they can build and test a useful part using what they have, do that first even if completing the project requires a later purchase. Generic sorting or scheduling is not practice. Use startWith lookup only when access to a resource is essential to any meaningful first attempt.
 When startWith is lookup and starterAccess is need_to_find, preserve a specific public work the user selected. If the user gave enough criteria and you can confidently recommend one established work that fits, give that recommendation instead of making them invent a search. Include its title and creator if helpful in firstMove and copy the same name into lookupTitle. In “Find a library sample of [title] by [author]”, lookupTitle is “[title] by [author]” filled with the real name. Give no URL, invented local provider, stock, price, or availability claim. If you cannot confidently name a fit, the task calls for a local match, or the user already has access, set lookupTitle to null. A practice-first preview always has lookupTitle null.`;
 
@@ -96,7 +96,6 @@ function validationFailure(error: unknown) {
     'Unresolved appeal': 'interview_appeal',
     'Unresolved horizon': 'interview_horizon',
     'Invalid resource evidence': 'resource_evidence',
-    'Invalid starting action': 'starting_action',
     'Unresolved resource access': 'interview_access',
     'Repeated dimension': 'interview_repeat',
     'Incomplete question': 'incomplete_question',
@@ -358,9 +357,6 @@ TIME ACCOUNTING: The entire weekly allowance is ${minutes} minutes, INCLUDING se
       if (category === 'resource_evidence') {
         return '\nREPAIR REQUIRED: For available, copy one short, exact, contiguous phrase from a single answer that confirms the person already has access. Keep its original wording. Ask for what is missing if access was not confirmed.';
       }
-      if (category === 'starting_action') {
-        return '\nREPAIR REQUIRED: The first task needs to honor the accepted preview. If startWith is practice, do its real, feasible first move with what is already available and put any later prerequisite after it. If startWith is lookup, find the named or described resource first and point the brief at that acquisition. Keep both time totals within the allowance.';
-      }
       if (category === 'invalid_plan_result') {
         return '\nREPAIR REQUIRED: Return exactly one valid plan or clarification and set the other field to null. A clarification uses a new complete question ending in ? and distinct concrete activities as choices. When a clarification answer is provided, use it to make a plan.';
       }
@@ -416,11 +412,11 @@ export async function makePlanResult(
   const canBeFinite = (adaptive || !stageMonths) && (horizon || writtenOpener);
   const scopeInstructions = canBeFinite ? '' : '\nThe available answers call for year scope. Treat the first result as a starting point.';
   const acceptedPreview = !clarification ? discovery?.preview : undefined;
-  const startingKind = acceptedPreview?.startWith === 'practice' ? 'practice'
-    : acceptedPreview?.startWith === 'lookup' ? 'acquire' : undefined;
-  const startingInstructions = startingKind === 'practice'
-    ? '\nThe person chose the available first practice in acceptedPreview.firstMove. Make that specific attempt firstWeek[0] of kind practice and write firstSession for it. Use only what they have at that point.'
-    : startingKind === 'acquire' ? '\nThe person chose to find a resource. Make that acquisition firstWeek[0] and point resourceBrief at it.' : '';
+  const startingInstructions = acceptedPreview?.startWith === 'practice'
+    ? '\nStart with the preview’s practice when its prerequisites are confirmed. If doing the activity requires access they have not established, address that prerequisite first.'
+    : acceptedPreview?.startWith === 'lookup'
+      ? '\nIf the preview calls for getting an essential resource, place the acquisition before the practice that depends on it. Treat startWith as a suggestion; the user’s actual answers establish access.'
+      : '';
   const cadenceInstructions = stageMonths
     ? adaptive
       ? `\nIf the selected interval counts distinct projects, set yearKind to project_series and return stages ending at months ${stageMonths.join(', ')}. After the last full interval, use any short remainder for reflection or a revisit without adding a project. If it is just how often a practice happens, choose suitable review stages and preserve the practice cadence.`
@@ -463,7 +459,6 @@ export async function makePlanResult(
           && plan.yearPath?.stages.map(stage => stage.throughMonth).join() !== stageMonths.join()) {
           throw new Error('Invalid year path');
         }
-        if (startingKind && plan.firstWeek[0].kind !== startingKind) throw new Error('Invalid starting action');
         if (value.starterAccess === 'need_to_find' && (!plan.resourceBrief || !plan.firstWeek.some(action => action.kind === 'acquire'))) {
           throw new Error('Missing or mismatched resource brief');
         }
