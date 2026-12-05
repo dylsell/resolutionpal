@@ -3,7 +3,7 @@ import { zodTextFormat } from 'openai/helpers/zod';
 import { z } from 'zod';
 import { allowsWrittenAnswer, questionDimensions, QUIZ_CONVERSATION_LENGTH } from '../quiz';
 import type { FollowupQuestion, Intake, PlanInput } from '../types';
-import { followupOutputSchema, nextQuestionModelSchema, planResultModelSchema, planSchema, QUIZ_OPTION_LIMIT, validatePlan, type QuizAnswer, type QuizPlanInput } from '../schemas';
+import { followupOutputSchema, nextQuestionModelSchema, planResultModelSchema, planSchema, QUIZ_OPTION_LIMIT, validateCoachedPlan, validatePlan, type QuizAnswer, type QuizPlanInput } from '../schemas';
 import { ServiceError } from './errors';
 import type { QuotaStore, RequestKind } from './store';
 
@@ -24,11 +24,19 @@ Name the dimension and write a decision note of fewer than 100 characters statin
 
 const planInstructions = `${safety}
 Start resolution with “I will” or “I’ll”, write it entirely in the user’s voice, and give a commitment the person can try this week. Name the exact action or finished outcome they chose. Use a short title naming the activity or end result in about five to eight words. An acquisition or preparation step is never itself the goal. Include an achievable dose or clear finish, a real cue, and a cadence if it repeats. A rehearsal can make the first step easier. The commitment still names the real outcome and the plan says when to move from rehearsal to it. Use their exact useful preferences, especially in written answers. Explain why the activity matters in the situation they described and what makes it worth repeating. Use details about their surroundings only where those details change how to do the activity. Propose a specific choice when they have not expressed a preference, without presenting it as a fact about their life or assuming purchases, equipment, availability, or anyone's agreement.
-Write one to three first-week actions in the order they would do them. Put the actual practice at the earliest feasible point. If an essential tool, place, material, opportunity, or support is missing, give one small way to secure it. If the selected activity depends on a specific external item or service and the user never confirmed they already have access, treat access as a prerequisite to secure. Do not write a first action that opens, uses, attends or starts with an unconfirmed resource as if it were already in hand. Combine setup into at most one preparation-only task. Use what they already have where possible. Tell them what to try in the first attempt and how they know it is complete. Use positive integer minutes with one entry per task or session, including setup and round-trip travel when relevant. Each task has a kind: acquire means find or obtain an external resource, prepare means use what's already available to get ready, and practice means doing the chosen activity. Include at least one practice task. Use at most one acquire task. Keep the alternate plan out of scheduled tasks.
-For any acquire task, return a resourceBrief that covers exactly the thing this task needs and put its zero-based firstWeek position in resourceBrief.actionIndex. Describe what to find and how to compare the options; do not repeat generic instructions to buy something. Other tasks can have a resourceBrief when a public resource materially helps the action; point to the task it helps. A resource can be something to obtain, learn from, locate, or join. Give a short title that names what to find, a purpose explaining what makes the resource a good fit, and one short public search query based on their preferences. Set scope to nearby only when physical proximity matters, otherwise anywhere. Include useful selection criteria such as fit, format, level, or budget when known. The query must contain no locations, personal identifiers, URLs, or sensitive details. Never invent names, prices, hours, or availability. Use null only when no acquire task exists and an external lookup would not materially help.
-Give exactly two practiceGuide entries. Each teaches a distinct thing they can try during the activity, based on their experience, preferences or likely friction. When someone stalls before they start, make the opening move easier. When they start easily but find part of the practice discouraging, teach what they can do at that specific moment. At least one tip teaches the actual mechanics of doing the chosen activity. Name the exact move, example or observable sign to look for. The second may explain how to keep it enjoyable or when to adapt it. Do not reuse setup tasks, tracking, or the fallback here.
-Make the first weeklyRoutine row actually do or attempt the chosen activity with the commitment's cue and cadence. Use a single row when it suffices. If doing it depends on someone else, say what the user can do and omit assumptions about the other person's response. Give a tiny minimumVersion that actually does part of the same practice, even briefly. In obstaclePlan, name the likely barrier, a specific if/then response and the next cue at which they can rejoin it without catch-up.
-Use one easy, user-controlled sign of progress. Honor exactly what the user says earns credit. Use the same completion rule in the first week, routine, and 30-, 60-, and 90-day checkpoints. If the minimum version falls short of that rule, encourage it without counting it as a completed attempt. Allow missed sessions. For a finite goal, name the transition to the real deliverable and a concrete finish. Set the earliest reasonable attempt the user can make after any essential preparation, without using the 30/60/90-day check-ins as reasons to delay. The routine ends when the result is achieved. For a one-off result, use a first session and, only if needed, a follow-up to finish it. Do not assume the person wants to repeat the project every week. Use no calendar dates. Give a short recurring monthly review cue and a useful adjustment or sensible stopping point. Ask a reflection question that could change the next attempt. Keep the plan under 430 words. Before returning, check that the user's chosen activity is actually attempted, the advice reflects their real constraints, and both time totals fit.`;
+Write one to three first-week actions in order. Each row is one task performed once or one actual session. Describe a single occurrence that takes the stated minutes. Put any planned repetitions that do not fit these rows in weeklyRoutine only. Start real practice at the earliest feasible point. If an essential tool, place, material, opportunity, or support is missing, give one small way to secure it. If the selected activity depends on a specific external item or service and the user never confirmed they already have access, treat access as a prerequisite to secure. Do not write a first action that opens, uses, attends or starts with an unconfirmed resource as if it were already in hand. Combine setup into at most one preparation-only task. Use what they already have where possible. Use positive integer minutes for that one task or session, including setup and round-trip travel when relevant. Each task has a kind: acquire means find or obtain an external resource, prepare means use what's already available to get ready, and practice means doing the chosen activity. Include at least one practice task. Use at most one acquire task. Keep the alternate plan out of scheduled tasks.
+For any acquire task, return a resourceBrief that covers exactly the thing this task needs and put its zero-based firstWeek position in resourceBrief.actionIndex. Describe what to find and how to compare the options; do not repeat generic instructions to buy something. Other tasks can have a resourceBrief when a public resource materially helps the action; point to the task it helps. A resource can be something to obtain, learn from, locate, or join. Give a short title that names what to find, a purpose explaining what makes the resource a good fit, and one short public search query based on their preferences. Set scope to nearby only when physical proximity matters, otherwise anywhere. Keep every decisive fit and cost constraint the user gave in the acquisition detail and resource purpose. That can include material, dimensions, format, style, tools or what is included, and a total cap including shipping or fees when specified. Put the exact resource kind and most discriminating requirements in the short query. Never turn a total budget into a price before extra costs. The query must contain no locations, personal identifiers, URLs, or sensitive details. Never invent names, prices, hours, or availability. Use null only when no acquire task exists and an external lookup would not materially help.
+Make the first weeklyRoutine row actually do or attempt the chosen activity with the commitment's cue and cadence. Use a single row when it suffices. If doing it depends on someone else, say what the user can do and omit assumptions about the other person's response. Give a tiny minimumVersion that still does part of the practice without changing what counts. In obstaclePlan, cover the main barrier to a normal attempt, the response, and the user's exact next opportunity if they gave one. If their desired action depends on someone else, distinguish a completed personal attempt from the hoped-for response and honor their chosen retry plan.
+If the user says exactly what counts, repeat that criterion directly in successMeasure and preserve it across the resolution, task, routine, first-session stop check and reviews. Keep optional aids and smaller attempts separate from earned credit. A technique, notes, perfect attention, or another person's response cannot become extra requirements. A smaller effort only counts if the user said that it does. When they did not name a rule, suggest one observable sign they can control. At each 30-, 60-, and 90-day checkpoint say what to check and the decision it informs. Use evidence of the skill or result the user cares about; count attempts when that is the actual goal. Allow missed sessions. For finite goals, schedule the first feasible real attempt, say how to tell the deliverable is finished, and stop or close the plan when it is done. For ongoing goals, give a monthly cue and a change to try if the evidence suggests it. Use no calendar dates. Keep the whole plan under 430 words. Before returning, check that the activity is actually attempted, important choices reflect the person's answers, and both time totals fit.`;
+const legacyPracticeInstructions = `
+Give exactly two practiceGuide entries. Each teaches a distinct thing they can try during the activity, based on their experience, preferences or likely friction. When someone stalls before they start, make the opening move easier. When they start easily but find part of the practice discouraging, teach what they can do at that specific moment. At least one tip teaches the actual mechanics of doing the chosen activity. Name the exact move, example or observable sign to look for. The second may explain how to keep it enjoyable or when to adapt it. Do not reuse setup tasks, tracking, or the fallback here.`;
+
+const firstSessionInstructions = `
+Write firstSession for the first practice action, once any prerequisite steps have been completed. Use the action's existing time allowance. Do not add another session, a purchase, or a setup checklist. Keep the practice action's detail to the cue and task. Put the actual how-to in firstSession.
+Give two or three short ordered steps someone could follow without having to figure out the technique first. Start with the first move of the practice and spend the steps on doing it, leaving routine setup and timers in the task detail when necessary. Include one useful specific technique or worked example keyed to the person's goal, experience, and preferences: what to handle, look for, say, change, or check. Teach the move they would otherwise be likely to guess at. Ground the technique in the user's actual materials, environment and constraints. Do not invent equipment or extra procedures when they would not help. If they use an optional aid, start with the actual blank item unless they said it already contains notes or samples; show what they could add as they practice. For sample words to say, keep any natural phrase they supplied or write a short line they could comfortably say aloud. Set finishAfterMinutes to the exact duration only if the user's criterion for a full session is time spent doing the activity. A time budget or a finish defined by a result uses null. Give an observable stopping test in doneWhen. Match their stated rule when they gave one, with no extra requirements for using the technique, writing notes, or getting a response. Without a rule, choose a small result they can see, say, hear, or count.
+For adjustIf, picture the normal setup and steps already done. Name one specific sign the person could still notice during the attempt. Give a different move they can do immediately under those same constraints, such as changing what they pay attention to, how they make the next move, or what they say next. Do not tell them to redo setup, repeat a step, use the busy-week version, or reschedule. For a finite outcome, help them decide whether it is finished or what the next necessary attempt is. Do not turn it into a recurring commitment once it is complete.
+For each weeklyRoutine row, give whole-number sessionsPerWeek and minutesPerSession. In the action, say the literal session dose, and in frequency say the literal count and when it happens. Make both match those numbers. For a one-time action use sessionsPerWeek 1 and say it happens once. Set minutesPerWeek to sessionsPerWeek times minutesPerSession. The sum of those products must fit the weekly time allowance.`;
+
 export const fallbackQuestions: FollowupQuestion[] = [
   { id: 'q1', question: 'When would a small step toward this goal fit most naturally into your week?', options: ['Before my day gets busy', 'During a break', 'In the evening', 'On the weekend'] },
   { id: 'q2', question: 'What would help you keep going during a difficult week?', options: ['A much smaller version', 'A reminder in my calendar', 'Support from someone I trust', 'A visible record of progress'] },
@@ -40,7 +48,9 @@ function counterWrite(write: () => void) {
 }
 
 function validationFailure(error: unknown) {
-  if (error instanceof z.ZodError) return 'schema';
+  if (error instanceof z.ZodError) {
+    return error.issues.some(issue => issue.path.includes('firstSession')) ? 'first_session' : 'schema';
+  }
   if (error instanceof SyntaxError) return 'invalid_json';
   if (!(error instanceof Error)) return undefined;
   const categories: Record<string, string> = {
@@ -49,6 +59,7 @@ function validationFailure(error: unknown) {
     'Routine exceeds time budget': 'weekly_budget',
     'No regular first-week action': 'missing_first_week_action',
     'Missing or mismatched resource brief': 'missing_resource_brief',
+    'Invalid first session': 'first_session',
     'Invalid plan result': 'invalid_plan_result',
     'Invalid question order': 'question_order',
     'Repeated question': 'repeated_question',
@@ -268,6 +279,9 @@ TIME ACCOUNTING: The entire weekly allowance is ${minutes} minutes, INCLUDING se
       if (category === 'missing_resource_brief') {
         return '\nREPAIR REQUIRED: Include at most one acquire task. An acquire task needs a matching resourceBrief with its zero-based firstWeek index. If another first-week action needs the lookup, point to its index. Do not invent a resource.';
       }
+      if (category === 'first_session') {
+        return '\nREPAIR REQUIRED: Provide two or three distinct, short firstSession steps, one observable stop test, and a different in-session signal and adjustment. Fit those instructions into the first practice action as budgeted. A time-based finish cannot exceed that action’s duration.';
+      }
       if (category === 'invalid_plan_result') {
         return '\nREPAIR REQUIRED: Return exactly one valid plan or clarification and set the other field to null. A clarification uses a new complete question ending in ? and distinct concrete activities as choices. When a clarification answer is provided, use it to make a plan.';
       }
@@ -281,8 +295,10 @@ REPAIR REQUIRED: The previous output was rejected because ${field} exceeded ${mi
 
 export async function makePlan(input: PlanInput | QuizPlanInput, store: QuotaStore) {
   const minutes = 'intake' in input ? input.intake.minutesPerWeek : input.minutesPerWeek;
+  const options = planGenerationOptions(minutes, store);
   return generate({
-    ...planGenerationOptions(minutes, store), input, schema: planSchema, formatName: 'resolution_plan',
+    ...options, instructions: options.instructions + legacyPracticeInstructions,
+    input, schema: planSchema, formatName: 'resolution_plan',
     validate: (value) => validatePlan(value, minutes),
   });
 }
@@ -295,13 +311,13 @@ export async function makePlanResult(
   const options = planGenerationOptions(input.minutesPerWeek, store);
   const result = await generate({
     ...options,
-    instructions: options.instructions + '\n' + readinessInstructions,
+    instructions: options.instructions + firstSessionInstructions + readinessInstructions,
     input: { ...input, clarification },
     schema: planResultModelSchema,
     formatName: 'resolution_plan_result',
     validate: (value) => {
       if (value.plan && !value.clarification) {
-        const plan = validatePlan(value.plan, input.minutesPerWeek);
+        const plan = validateCoachedPlan(value.plan, input.minutesPerWeek);
         if (value.starterAccess === 'need_to_find' && (!plan.resourceBrief || !plan.firstWeek.some(action => action.kind === 'acquire'))) {
           throw new Error('Missing or mismatched resource brief');
         }
@@ -328,6 +344,9 @@ export async function makePlanResult(
       throw new Error('Invalid plan result');
     },
   });
-  if (result.plan) return { plan: result.plan };
+  if (result.plan) {
+    const { steps, doneWhen, adjustIf } = result.plan.firstSession;
+    return { plan: { ...result.plan, firstSession: { steps, doneWhen, adjustIf } } };
+  }
   return { clarification: result.clarification! };
 }

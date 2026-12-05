@@ -86,16 +86,19 @@ const quizPlanRequestSchema = z.object({
 export const planRequestSchema = z.union([quizPlanRequestSchema, legacyPlanRequestSchema]);
 export type QuizPlanInput = Omit<z.infer<typeof quizPlanRequestSchema>, 'requestId' | 'clarify' | 'clarification'>;
 
-export const planSchema = z.object({
+const routineActionSchema = z.object({
+  action: text(180), frequency: text(100), minutesPerWeek: z.number().int().min(1).max(10080),
+}).strict();
+
+const planBaseSchema = z.object({
   title: text(90), resolution: text(450), why: text(400), successMeasure: text(400),
   firstWeek: z.array(z.object({
     kind: z.enum(['acquire', 'prepare', 'practice']),
     title: text(90), detail: text(400), minutes: z.number().int().min(1).max(10080),
   }).strict()).min(1).max(3),
-  weeklyRoutine: z.array(z.object({ action: text(180), frequency: text(100), minutesPerWeek: z.number().int().min(1).max(10080) }).strict()).min(1).max(5),
+  weeklyRoutine: z.array(routineActionSchema).min(1).max(5),
   minimumVersion: text(400), obstaclePlan: text(450),
   milestones: z.array(z.object({ day: z.union([z.literal(30), z.literal(60), z.literal(90)]), title: text(90), detail: text(400) }).strict()).length(3),
-  practiceGuide: z.array(z.object({ title: text(80), detail: text(320) }).strict()).length(2),
   resourceBrief: z.object({
     title: text(70), purpose: text(200), query: text(MAX_RESOURCE_QUERY_LENGTH).refine(query => normalizeResourceQuery(query) !== null),
     scope: z.enum(['nearby', 'anywhere']), actionIndex: z.number().int().min(0).max(2),
@@ -104,11 +107,31 @@ export const planSchema = z.object({
   reflection: text(350), encouragement: text(250),
 }).strict();
 
+export const planSchema = planBaseSchema.extend({
+  practiceGuide: z.array(z.object({ title: text(80), detail: text(320) }).strict()).length(2),
+});
+
+const { title, resolution, why, successMeasure, firstWeek, ...followThrough } = planBaseSchema.shape;
+const coachedPlanSchema = z.object({
+  title, resolution, why, successMeasure, firstWeek,
+  firstSession: z.object({
+    steps: z.array(text(180)).min(2).max(3),
+    finishAfterMinutes: z.number().int().min(1).max(10080).nullable(),
+    doneWhen: text(180),
+    adjustIf: z.object({ signal: text(140), change: text(180) }).strict(),
+  }).strict(),
+  ...followThrough,
+  weeklyRoutine: z.array(routineActionSchema.extend({
+    sessionsPerWeek: z.number().int().min(1).max(10080),
+    minutesPerSession: z.number().int().min(1).max(10080),
+  })).min(1).max(5),
+}).strict();
+
 export const planResultModelSchema = z.object({
   starterAccess: z.enum(['need_to_find', 'available', 'not_needed']),
   resourceEvidence: text(160).nullable(),
   clarification: nextQuestionOutputSchema.nullable(),
-  plan: planSchema.nullable(),
+  plan: coachedPlanSchema.nullable(),
 }).strict();
 
 export const campaignSchema = z.enum(['linkedin-launch', 'personal-site', 'direct']);
@@ -118,7 +141,33 @@ export const eventSchema = z.object({
 }).strict();
 
 export function validatePlan(value: unknown, minutesPerWeek: number) {
-  const plan = planSchema.parse(value);
+  return validatePlanActions(planSchema.parse(value), minutesPerWeek);
+}
+
+export function validateCoachedPlan(value: unknown, minutesPerWeek: number) {
+  const generated = coachedPlanSchema.parse(value);
+  const weeklyRoutine = generated.weeklyRoutine.map(action => ({
+    ...action, minutesPerWeek: action.sessionsPerWeek * action.minutesPerSession,
+  }));
+  const plan = validatePlanActions({ ...generated, weeklyRoutine }, minutesPerWeek);
+  const { steps, finishAfterMinutes, adjustIf } = plan.firstSession;
+  let { doneWhen } = plan.firstSession;
+  if (finishAfterMinutes !== null) {
+    const practice = plan.firstWeek.find(action => action.kind === 'practice');
+    if (!practice || finishAfterMinutes > practice.minutes) throw new Error('Invalid first session');
+    const unit = finishAfterMinutes === 1 ? 'minute' : 'minutes';
+    doneWhen = `You’ve spent ${finishAfterMinutes} ${unit} doing the activity.`;
+  }
+  const coachingLines = [...steps, doneWhen, adjustIf.signal, adjustIf.change].map(line =>
+    line.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(' ') ?? ''
+  );
+  if (coachingLines.includes('') || new Set(coachingLines).size !== coachingLines.length) {
+    throw new Error('Invalid first session');
+  }
+  return { ...plan, firstSession: { ...plan.firstSession, doneWhen } };
+}
+
+function validatePlanActions<T extends z.infer<typeof planBaseSchema>>(plan: T, minutesPerWeek: number) {
   if (plan.milestones.map((milestone) => milestone.day).join(',') !== '30,60,90') throw new Error('Invalid milestones');
   // Recovery stays useful elsewhere in the plan. It is not a scheduled first-week task.
   const conditionalCue = /^(?:if\b|on (?:a |your )?(?:busy|difficult) (?:day|week)\b|when (?:i am|i feel|i['’]m|you are|you feel|you['’]re) (?:too tired|too busy|exhausted|overwhelmed|low on energy)\b)/i;

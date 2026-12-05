@@ -119,7 +119,8 @@
   .mobile-pal-greeting img { width: 64px; height: 64px; flex-shrink: 0; object-fit: contain; }
   .mobile-pal-greeting p { font-family: var(--display); font-size: 16px; line-height: 1.5; }
   .mobile-pal-greeting strong { font-weight: 600; }
-  .result-pal { width: 94px; height: 94px; margin-bottom: 14px; }
+  .result-pal { width: 72px; height: 72px; margin-bottom: 10px; }
+  .result-heading { padding: 19px 0 20px; }
   .encouragement { padding: 20px 17px; }
   .encouragement img { width: 76px; height: 76px; }
 }
@@ -441,6 +442,25 @@
   .plan-export-status { font-size: 13px; }
 }
 
+.first-session {
+  width: 100%;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #cbd6ca;
+  overflow-wrap: anywhere;
+}
+
+.first-session h4 { font: 600 19px/1.25 var(--display); }
+.first-session ol { margin: 8px 0 12px; padding-inline-start: 1.25em; list-style: decimal; }
+.first-session li, .first-session dl { font-size: 14px; line-height: 1.55; }
+.first-session li + li, .first-session dl > div + div { margin-top: 6px; }
+.first-session dt { font-weight: 700; }
+.first-session dd { color: var(--muted); }
+
+@media screen {
+  .first-week-grid:has(.first-session) { align-items: start; }
+}
+
 .practice-guide { margin-top: clamp(32px, 5vw, 62px); }
 .practice-guide h2 { font: 600 clamp(26px, 4vw, 38px)/1.15 var(--display); letter-spacing: -.7px; }
 .practice-guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 14px; margin-top: 16px; }
@@ -452,6 +472,11 @@
 .first-step-resource a { text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 
 @media print {
+  .first-session { margin-top: 10px; padding-top: 7px; }
+  .first-session h4 { font-size: 11pt; break-after: avoid; }
+  .first-session ol { margin: 5px 0 7px; }
+  .first-session li, .first-session dl { font-size: 8pt; }
+  .first-session li + li, .first-session dl > div + div { margin-top: 3px; }
   .practice-guide { margin-top: 22px; }
   .practice-guide h2 { font-size: 20pt; break-after: avoid; }
   .practice-guide article { padding: 12px; break-inside: avoid; }
@@ -484,6 +509,7 @@
   .checkpoint-next-step { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 10px; }
   .checkpoint-next-step strong { overflow-wrap: anywhere; }
   .checkpoint-next-step .time-badge { white-space: nowrap; }
+  .checkpoint-instruction { max-width: 60ch; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
   .first-week-checkpoint .button { min-height: 44px; padding: 9px 13px; }
   .checkpoint-smaller { min-height: 44px; margin-top: 5px; font-size: 14px; }
   .checkpoint-smaller-panel { margin-top: 3px; padding: 12px; border-radius: 12px; background: var(--paper); }
@@ -495,8 +521,4 @@
   .action-completion > span { display: inline-flex; align-items: center; gap: 5px; font-weight: 650; }
   .action-completion button { min-height: 44px; font-size: 14px; }
   .action-card:target { outline: 2px solid var(--lilac-dark); outline-offset: 3px; }
-
-  .plan-support { margin-top: 16px; color: var(--muted); font-size: 14px; }
-  .plan-support .text-button { min-height: 44px; font-size: 14px; }
-  .plan-support p:last-child { font-size: 12px; }
 }

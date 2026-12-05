@@ -15,7 +15,7 @@ import PlanExports from './plan-exports';
 import ResourceFinder from './resource-finder';
 import type { ResourceResult } from '@/lib/resources';
 
-export default function PlanResult({ supportUrl }: { supportUrl?: string }) {
+export default function PlanResult() {
   const { journey, clear, update, storageWarning } = useJourney();
   const router = useRouter();
   const [status, setStatus] = useState('');
@@ -23,11 +23,10 @@ export default function PlanResult({ supportUrl }: { supportUrl?: string }) {
   if (!journey) return <><Header minimal /><main id="main-content" className="loading-shell"><Image loading="eager" src="/pal.png" alt="" width={100} height={100} /><p>Opening your next chapter…</p></main></>;
   if (!journey.plan) return <><Header minimal /><main id="main-content" className="empty-state section-container"><div className="empty-icon"><Image loading="eager" src="/pal.png" alt="Pal, ready to help you make a plan" width={160} height={160} /></div><span className="eyebrow">THERE’S ROOM FOR A FRESH START</span><h1>Your plan starts<br />with your something.</h1><p>{hasQuizDraft(journey) ? 'Your draft is right where you left it. A few more thoughtful minutes, and you’ll have a way forward.' : 'A few questions about what matters, and a little room for what comes next.'}</p><Link href="/start" className="button button-primary">{hasQuizDraft(journey) ? 'Continue my plan' : 'Make my plan'} <Arrow /></Link></main><Footer /></>;
   const { plan, intake } = journey;
-  const { resourceBrief, chosenResource } = plan;
+  const { resourceBrief, chosenResource, firstSession } = plan;
   const resourceIndex = resourceBrief?.actionIndex ?? 0;
   const completed = plan.firstWeekProgress?.completed ?? [];
-  const canShowSupport = plan.firstWeekProgress?.smallerTried ||
-    plan.firstWeek.some((action, index) => action.kind === 'practice' && completed.includes(index));
+  const firstPracticeIndex = plan.firstWeek.findIndex(action => action.kind === 'practice');
 
   function changeProgress(change: Parameters<typeof setFirstWeekProgress>[2]) {
     const { progress, events } = setFirstWeekProgress(plan!, intake, change);
@@ -105,6 +104,19 @@ export default function PlanResult({ supportUrl }: { supportUrl?: string }) {
               <ResourceFinder key={resourceBrief.scope + resourceBrief.query} brief={resourceBrief}
                 selected={chosenResource} onChoose={chooseResource} />
             )}
+            {i === firstPracticeIndex && firstSession && (
+              <section className="first-session" aria-labelledby="first-session-title">
+                <h4 id="first-session-title">Your first session</h4>
+                <ol>
+                  {firstSession.steps.map((step, index) => <li key={index}>{step}</li>)}
+                </ol>
+                <dl>
+                  <div><dt>Done when</dt><dd>{firstSession.doneWhen}</dd></div>
+                  <div><dt>What to watch for</dt><dd>{firstSession.adjustIf.signal}</dd></div>
+                  <div><dt>What to change</dt><dd>{firstSession.adjustIf.change}</dd></div>
+                </dl>
+              </section>
+            )}
             <div className="action-completion no-print">
               {completed.includes(i) && <span><Check size={16} /> Done</span>}
               <button className="text-button" type="button" onClick={() => changeProgress({ type: 'step', index: i })}
@@ -117,18 +129,9 @@ export default function PlanResult({ supportUrl }: { supportUrl?: string }) {
       </div>
     </section>
     <PlanExports key={intake.startDate} plan={plan} intake={intake} />
-    {supportUrl && canShowSupport && (
-      <aside className="plan-support no-print">
-        <p>If Pal helped, an optional one-time contribution helps keep it free.</p>
-        <a className="text-button" href={supportUrl} target="_blank" rel="noreferrer" onClick={() => track('support_click')}>
-          Support Resolution Pal <Arrow size={15} />
-        </a>
-        <p>Opens Stripe Checkout.</p>
-      </aside>
-    )}
     <div className="meaning-grid"><section className="meaning-card"><span className="eyebrow"><Heart size={17} /> YOUR REASON TO COME BACK</span><h2>Why this matters.</h2><p>{plan.why}</p></section><section className="meaning-card meaning-success"><span className="eyebrow"><Spark size={17} /> SOMETHING TO WORK TOWARD</span><h2>Your version of progress.</h2><p>{plan.successMeasure}</p></section></div>
     <section className="rhythm-section"><div className="rhythm-main"><h2>Your weekly rhythm</h2><div className="routine-list">{plan.weeklyRoutine.map((routine, i) => <article key={`${routine.action}-${i}`}><span className="routine-symbol"><Leaf size={20} /></span><div><h3>{routine.action}</h3><p>{routine.frequency}</p></div><span className="routine-time">{routine.minutesPerWeek}<small>min / week</small></span></article>)}</div></div><aside className="kindness-card"><Heart size={26} /><h3>Your busy-week version</h3><p>{plan.minimumVersion}</p><div className="kindness-rule" /><strong>How to get back on track</strong><p>{plan.obstaclePlan}</p><span className="handwritten">You’re allowed to begin again.</span></aside></section>
-    {plan.practiceGuide?.length ? (
+    {!firstSession && plan.practiceGuide?.length ? (
       <section className="practice-guide" aria-labelledby="practice-guide-title">
         <h2 id="practice-guide-title">Make it work for you</h2>
         <div className="practice-guide-grid">

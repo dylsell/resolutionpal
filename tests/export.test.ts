@@ -96,3 +96,31 @@ describe('agent handoff', () => {
     expect(handoff.endsWith('\n~~~~\n')).toBe(true);
   });
 });
+
+it('puts the walkthrough inside the first real practice in the copied and agent plans', () => {
+  const plan = {
+    ...savedPlan,
+    firstWeek: [
+      { title: 'Put paper by the kettle', detail: 'Have it ready.', minutes: 2, kind: 'prepare' as const },
+      { title: 'Sketch the mug handle', detail: 'Keep the sketch small.', minutes: 5, kind: 'practice' as const },
+    ],
+    firstSession: {
+      steps: ['Draw the opening as a small oval.', 'Wrap a larger curved line around the oval.'],
+      doneWhen: 'The handle has a closed outer edge and an opening.',
+      adjustIf: { signal: 'The two curves touch.', change: 'Erase the outer curve and redraw it a little wider.' },
+    },
+  };
+  const expected = [
+    '2. Sketch the mug handle (5 min)',
+    'Keep the sketch small.',
+    'HOW TO DO THIS SESSION',
+    '   1. Draw the opening as a small oval.',
+    '   2. Wrap a larger curved line around the oval.',
+    'DONE WHEN',
+    'The handle has a closed outer edge and an opening.',
+    'IF YOU GET STUCK',
+    'The two curves touch. Erase the outer curve and redraw it a little wider.',
+  ].join('\n');
+  expect(planAsText(plan, intake)).toContain(expected);
+  expect(planAsAgentHandoff(plan, intake, { weekday: 0, time: '17:00' })).toContain(expected);
+});

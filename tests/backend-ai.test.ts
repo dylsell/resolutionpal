@@ -35,6 +35,20 @@ const plan = {
   ],
   title: 'A page at a time', resolution: 'Read a little every week', why: 'Make room to learn', successMeasure: 'Three books in 90 days', firstWeek: [{ kind: 'prepare', title: 'Choose', detail: 'Choose one book you already own', minutes: 5 }, { kind: 'prepare', title: 'Prepare', detail: 'Set it next to your chair', minutes: 5 }, { kind: 'practice', title: 'Begin', detail: 'Read a chapter', minutes: 20 }], weeklyRoutine: [{ action: 'Read', frequency: 'Three times a week', minutesPerWeek: 30 }], minimumVersion: 'Read one page', obstaclePlan: 'If the phone distracts me, put it away', milestones: [{ day: 30, title: 'One book', detail: 'Reflect on your progress' }, { day: 60, title: 'Two books', detail: 'Choose what interests you' }, { day: 90, title: 'Three books', detail: 'Celebrate your progress' }], maintenance: { checkIn: 'At the start of each month, count the weeks I read.', adjust: 'Keep the current pace if it fits, or try one short session per week.' }, reflection: 'What made reading easier?', encouragement: 'A little time counts',
 };
+const { practiceGuide, ...commonPlan } = plan;
+const coachedPlan = {
+  ...commonPlan,
+  weeklyRoutine: commonPlan.weeklyRoutine.map(action => ({ ...action, sessionsPerWeek: 3, minutesPerSession: 10 })),
+  firstSession: {
+    steps: ['Read a page and circle one possible clue.', 'State one reason it might matter before turning the page.'],
+    doneWhen: 'I have read five pages and found a clue to watch for.',
+    adjustIf: { signal: 'Two character names start to blur together.', change: 'Put one short role next to each name in the margin.' },
+  },
+};
+function withModelRecipe<T extends { firstSession: typeof coachedPlan.firstSession }>(value: T, finishAfterMinutes: number | null = null) {
+  return { ...value, firstSession: { ...value.firstSession, finishAfterMinutes } };
+}
+
 const success = (value: unknown) => ({ status: 'completed', output_text: JSON.stringify(value), usage: { input_tokens: 100, output_tokens: 100 } });
 const stores: QuotaStore[] = [];
 function store(dailyMicros = 5_000_000) { const result = new QuotaStore(':memory:', { dailyMicros, monthlyMicros: 15_000_000 }); stores.push(result); return result; }
@@ -206,8 +220,17 @@ describe('bounded model generation', () => {
     expect(mock.create).toHaveBeenCalledTimes(1);
 
     const chosen = { question: clarification.question, answer: clarification.options[0] };
-    const postCardPlan = { ...plan, title: 'Illustrated postcards' };
-    mock.create.mockResolvedValueOnce(success({ plan: postCardPlan, clarification: null, starterAccess: 'not_needed', resourceEvidence: null }));
+    const postCardPlan = {
+      ...coachedPlan,
+      title: 'Illustrated postcards',
+      firstWeek: [{ kind: 'practice', title: 'Illustrate one postcard', detail: 'Draw one object on a postcard.', minutes: 12 }],
+      firstSession: {
+        steps: ['Trace a rectangle on a scrap of card.', 'Draw one kitchen object using its biggest shape first.'],
+        doneWhen: 'There is a complete outline with one detail on the card.',
+        adjustIf: { signal: 'The outline keeps running past the edge.', change: 'Block out the shape with a smaller rectangle and start inside it.' },
+      },
+    };
+    mock.create.mockResolvedValueOnce(success({ plan: withModelRecipe(postCardPlan), clarification: null, starterAccess: 'not_needed', resourceEvidence: null }));
     await expect(makePlanResult(quiz, db, chosen)).resolves.toEqual({ plan: postCardPlan });
     expect(JSON.parse(mock.create.mock.calls[1][0].input)).toMatchObject({ clarification: chosen });
     expect(mock.create).toHaveBeenCalledTimes(2);
@@ -223,11 +246,79 @@ describe('bounded model generation', () => {
       actionIndex: 0, title: 'Complete beginner kit for a tiny library', purpose: 'Look for a kit that includes glue and instructions.',
       query: 'buy beginner miniature library kit includes glue', scope: 'anywhere',
     };
-    const validPlan = { ...plan, firstWeek: [acquisition, plan.firstWeek[2]], resourceBrief };
+    const validPlan = {
+      ...coachedPlan,
+      firstWeek: [acquisition, { kind: 'practice', title: 'Dry-fit the first shelf', detail: 'Build the first shelf from the kit.', minutes: 20 }],
+      firstSession: {
+        steps: ['Lay the side panels flat and match their slots.', 'Slide the lowest shelf into both slots before adding adhesive.'],
+        doneWhen: 'The first shelf sits level between the two panels.',
+        adjustIf: { signal: 'One shelf tab stops short of its slot.', change: 'Flip the shelf over and check for adhesive or scrap in the slot.' },
+      },
+      resourceBrief,
+    };
     const audit = { starterAccess: 'need_to_find', resourceEvidence: null, clarification: null };
-    mock.create.mockResolvedValueOnce(success({ ...audit, plan })).mockResolvedValueOnce(success({ ...audit, plan: validPlan }));
+    mock.create.mockResolvedValueOnce(success({ ...audit, plan: withModelRecipe(coachedPlan) })).mockResolvedValueOnce(success({ ...audit, plan: withModelRecipe(validPlan) }));
     await expect(makePlanResult(quiz, store())).resolves.toEqual({ plan: validPlan });
     expect(mock.create.mock.calls[1][0].instructions).toContain('matching resourceBrief');
+  });
+
+  it.each([
+    ['too few instructions', [coachedPlan.firstSession.steps[0]]],
+    ['duplicate instructions', ['Read a page and circle one possible clue!', 'read a page and circle one possible clue.']],
+  ])('repairs first sessions with %s using a bounded retry', async (_description, steps) => {
+    const quiz = {
+      answers: [{ question: 'What do you want to read?', answer: 'A mystery already on my shelf' }],
+      minutesPerWeek: 30, startDate: '2027-01-01',
+    };
+    const envelope = { starterAccess: 'not_needed', resourceEvidence: null, clarification: null };
+    mock.create
+      .mockResolvedValueOnce(success({ ...envelope, plan: withModelRecipe({ ...coachedPlan, firstSession: { ...coachedPlan.firstSession, steps } }) }))
+      .mockResolvedValueOnce(success({ ...envelope, plan: withModelRecipe(coachedPlan) }));
+
+    await expect(makePlanResult(quiz, store())).resolves.toEqual({ plan: coachedPlan });
+    expect(mock.create).toHaveBeenCalledTimes(2);
+    expect(mock.create.mock.calls[1][0].instructions).toContain('distinct, short firstSession steps');
+  });
+
+  it('uses the actual routine dose when a generated total disagrees', async () => {
+    const quiz = {
+      answers: [{ question: 'What do you want to read?', answer: 'A mystery already on my shelf' }],
+      minutesPerWeek: 30, startDate: '2027-01-01',
+    };
+    const routine = coachedPlan.weeklyRoutine[0];
+    const envelope = { starterAccess: 'not_needed', resourceEvidence: null, clarification: null };
+    mock.create
+      .mockResolvedValueOnce(success({ ...envelope, plan: withModelRecipe({
+        ...coachedPlan, weeklyRoutine: [{ ...routine, minutesPerWeek: 20, minutesPerSession: 15 }],
+      }) }))
+      .mockResolvedValueOnce(success({ ...envelope, plan: withModelRecipe({
+        ...coachedPlan, weeklyRoutine: [{ ...routine, minutesPerWeek: 20 }],
+      }) }));
+
+    await expect(makePlanResult(quiz, store())).resolves.toEqual({ plan: coachedPlan });
+    expect(mock.create).toHaveBeenCalledTimes(2);
+    expect(mock.create.mock.calls[1][0].instructions).toContain('weeklyRoutine exceeded 30 minutes');
+  });
+
+  it('keeps a duration-only finish free of extra requirements and checks it against the practice time', async () => {
+    const quiz = {
+      answers: [{ question: 'What counts as practice?', answer: 'Exactly ten minutes of reading, even without a note.' }],
+      minutesPerWeek: 30, startDate: '2027-01-01',
+    };
+    const readingPlan = { ...coachedPlan, firstWeek: [{ ...coachedPlan.firstWeek[2], minutes: 10 }] };
+    const envelope = { starterAccess: 'not_needed', resourceEvidence: null, clarification: null };
+    mock.create
+      .mockResolvedValueOnce(success({ ...envelope, plan: withModelRecipe(readingPlan, 11) }))
+      .mockResolvedValueOnce(success({ ...envelope, plan: withModelRecipe(readingPlan, 10) }));
+
+    await expect(makePlanResult(quiz, store())).resolves.toEqual({
+      plan: {
+        ...readingPlan,
+        firstSession: { ...readingPlan.firstSession, doneWhen: 'You’ve spent 10 minutes doing the activity.' },
+      },
+    });
+    expect(mock.create).toHaveBeenCalledTimes(2);
+    expect(mock.create.mock.calls[1][0].instructions).toContain('time-based finish cannot exceed');
   });
 
   it('disables provider storage and SDK retries, validates output, and records actual known usage', async () => {

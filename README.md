@@ -1,6 +1,6 @@
 # Resolution Pal
 
-Turn one meaningful resolution into a realistic first week, a 90-day start, and a simple way to adjust it through the year. The 12-question quiz adapts to what a person says. Tap an answer or use your own words when useful. Finished plans put the next action first and let visitors record their progress in the browser. They include personalized techniques, a way to find any resource that would unblock the first step, calendar reminders, and a Markdown handoff. No account is required.
+Turn one meaningful resolution into a realistic first week, a 90-day start, and a simple way to adjust it through the year. The 12-question quiz adapts to what a person says. Tap an answer or use your own words when useful. Finished plans put the next action first and let visitors record their progress in the browser. New plans include a personalized walkthrough of the first practice session, a way to find any resource that would unblock the first step, calendar reminders, and a Markdown handoff. No account is required.
 
 The 2026 rebuild is live at [resolutionpal.com](https://resolutionpal.com). It uses Next.js, TypeScript, React, Tailwind, and the OpenAI Responses API. Production deploys from `rebuild-2026` to a dedicated Render Node service. The original Flask implementation remains in Git history, and its replaced service is suspended.
 
@@ -52,5 +52,3 @@ The deployed baseline is $7/month compute and $0.25/month for a 1 GB disk, with 
 Run `npm run metrics` in the service's shell to inspect the current UTC day/month's reserved and settled AI allowance and the last seven days of aggregate events. The script opens `DATA_DIR/resolutionpal.sqlite3` read-only and does not display visitor identifiers. Locally it defaults to `./data`; pass `DATA_DIR` explicitly if your local override differs.
 
 Background: [product and promotion history](docs/research.md). Launch material: [LinkedIn draft and demo storyboard](docs/launch.md).
-
-Optional one-time support uses an owner-approved live Stripe Payment Link in `RESOLUTION_PAL_SUPPORT_URL`. The plan reveals it after a reported practice attempt or smaller attempt. Leave the variable empty when no live link is ready. Read the [company plan](docs/company-plan.md) for pilot metrics and how to distinguish Stripe receipts from link clicks.

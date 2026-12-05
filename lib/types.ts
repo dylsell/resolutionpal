@@ -26,6 +26,12 @@ export type FirstWeekProgress = {
   smallerTriedOn?: string;
 };
 
+export type FirstSession = {
+  steps: string[];
+  doneWhen: string;
+  adjustIf: { signal: string; change: string };
+};
+
 export type ResolutionPlan = {
   title: string;
   resolution: string;
@@ -37,6 +43,7 @@ export type ResolutionPlan = {
   minimumVersion: string;
   obstaclePlan: string;
   milestones: { day: 30 | 60 | 90; title: string; detail: string }[];
+  firstSession?: FirstSession;
   practiceGuide?: { title: string; detail: string }[];
   resourceBrief?: ResourceBrief | null;
   chosenResource?: ResourceResult;
@@ -78,7 +85,7 @@ export type ApiError = { error: string; code: string; retryAfter?: number };
 
 export const funnelEvents = [
   'visit', 'start', 'interview_complete', 'plan_complete', 'copy', 'print', 'share', 'clear',
-  'first_step_done', 'first_practice_attempted', 'first_practice_week_one', 'smaller_attempted', 'support_click',
+  'first_step_done', 'first_practice_attempted', 'first_practice_week_one', 'smaller_attempted',
 ] as const;
 
 export type FunnelEvent = (typeof funnelEvents)[number];

@@ -10,6 +10,7 @@ export default function FirstWeekCheckpoint({ plan, onToggleSmaller }: {
   const [showSmaller, setShowSmaller] = useState(smallerTried);
   const nextIndex = plan.firstWeek.findIndex((_, index) => !completed.includes(index));
   const next = plan.firstWeek[nextIndex];
+  const instruction = next?.detail.trim();
 
   return (
     <section className="first-week-checkpoint no-print" aria-labelledby="checkpoint-title">
@@ -17,10 +18,15 @@ export default function FirstWeekCheckpoint({ plan, onToggleSmaller }: {
         <div role="status">
           <h2 id="checkpoint-title">{next ? 'Your next step' : 'First week complete'}</h2>
           {next ? (
-            <p className="checkpoint-next-step">
-              <strong>{next.title}</strong>
-              <span className="time-badge"><Clock size={13} />{next.minutes} min</span>
-            </p>
+            <>
+              <p className="checkpoint-next-step">
+                <strong>{next.title}</strong>
+                <span className="time-badge"><Clock size={13} />{next.minutes} min</span>
+              </p>
+              {instruction && instruction !== next.title.trim() && (
+                <p className="checkpoint-instruction">{instruction}</p>
+              )}
+            </>
           ) : <p>You marked all your first-week steps done.</p>}
         </div>
         {next && <a className="button button-primary" href={'#first-week-action-' + (nextIndex + 1)}>Go to this step <Arrow size={16} /></a>}

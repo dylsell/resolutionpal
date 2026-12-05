@@ -86,6 +86,16 @@ function validSaved(value: unknown): value is SavedJourney {
     }
     if (p.chosenResource !== undefined && (!p.chosenResource || typeof p.chosenResource.title !== 'string'
       || typeof p.chosenResource.sourceUrl !== 'string' || !safeResourceUrl(p.chosenResource.sourceUrl))) return false;
+    if (p.firstSession !== undefined) {
+      const session = p.firstSession;
+      if (!session || !Array.isArray(session.steps) || session.steps.length < 2 || session.steps.length > 3
+        || !session.steps.every(step => typeof step === 'string' && !!step.trim() && step.length <= 180)
+        || typeof session.doneWhen !== 'string' || !session.doneWhen.trim() || session.doneWhen.length > 180
+        || !session.adjustIf || typeof session.adjustIf.signal !== 'string' || !session.adjustIf.signal.trim()
+        || session.adjustIf.signal.length > 140
+        || typeof session.adjustIf.change !== 'string' || !session.adjustIf.change.trim() || session.adjustIf.change.length > 180
+        || !p.firstWeek.some(action => action?.kind === 'practice')) return false;
+    }
     if (p.practiceGuide !== undefined && (!Array.isArray(p.practiceGuide) || p.practiceGuide.length !== 2
       || !p.practiceGuide.every(tip => tip && typeof tip.title === 'string' && typeof tip.detail === 'string'))) return false;
     if (p.maintenance !== undefined && (!p.maintenance

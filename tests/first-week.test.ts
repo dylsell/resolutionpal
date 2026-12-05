@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { setFirstWeekProgress } from '../lib/first-week';
-import { hostedSupportUrl } from '../lib/support';
 import type { Intake, ResolutionPlan } from '../lib/types';
 
 const intake: Intake = {
@@ -65,16 +64,5 @@ describe('first-week progress', () => {
   it('supports a legacy action without guessing that it counts as practice', () => {
     const legacy = { ...plan, firstWeek: [{ ...plan.firstWeek[0], kind: undefined }] };
     expect(setFirstWeekProgress(legacy, intake, { type: 'step', index: 0 }, '2027-01-01').events).toEqual(['first_step_done']);
-  });
-});
-
-describe('optional support link', () => {
-  it('accepts an owner-configured live hosted payment link only', () => {
-    const link = 'https://buy.stripe.com/exampleLiveLink0';
-    expect(hostedSupportUrl(link)).toBe(link);
-    expect(hostedSupportUrl()).toBeUndefined();
-    expect(hostedSupportUrl('https://buy.stripe.com/test_demoLink0')).toBeUndefined();
-    expect(hostedSupportUrl('https://buy.stripe.com.example.com/exampleLiveLink0')).toBeUndefined();
-    expect(hostedSupportUrl('https://someone@buy.stripe.com/exampleLiveLink0')).toBeUndefined();
   });
 });
