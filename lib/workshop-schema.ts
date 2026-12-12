@@ -6,6 +6,23 @@ import { goalLabel, validGoal, type Goal } from './goal';
 import { normalizeResourceQuery } from './resources';
 
 const text = (n: number) => z.string().trim().min(1).max(n);
+const reaction = text(220);
+export const visionSchema = z
+  .object({
+    title: text(72),
+    kind: z.enum(['series', 'practice', 'milestone', 'single']),
+    prerequisite: z.enum(['resources', 'setting', 'none']),
+  })
+  .strict();
+export const visionOffer = z
+  .object({
+    reaction,
+    question: text(120),
+    visions: z.array(visionSchema).length(3),
+  })
+  .strict();
+
+const unitEstimate = z.number().min(0.001).max(1000000);
 export const goalSchema = z.union([
   z
     .object({
@@ -17,24 +34,41 @@ export const goalSchema = z.union([
     })
     .strict(),
   z
-    .object({ kind: z.literal('total'), unit: text(46), count: z.number().int().min(1).max(1000000) })
+    .object({
+      kind: z.literal('total'),
+      unit: text(46),
+      count: z.number().int().min(1).max(1000000),
+      minutesPerUnit: unitEstimate.optional(),
+    })
     .strict(),
   z.object({ kind: z.literal('once'), finish: text(46) }).strict(),
 ]);
 export const goalOffer = z
   .object({
-    reaction: text(110),
+    reaction,
     question: text(140),
     targets: z.array(goalSchema).min(3).max(4),
   })
   .strict();
 
+// Require an effort estimate for every newly generated cumulative option.
+// Keep the older request schema compatible with plans stored before this field.
+export const estimatedTotal = goalSchema.options[1].extend({ minutesPerUnit: unitEstimate });
+export const targetOptions = z.union([goalSchema.options[0], estimatedTotal, goalSchema.options[2]]);
+export const newGoalOffer = goalOffer.extend({ targets: z.array(targetOptions).min(3).max(4) });
+
 function selectedGoal(body: {
+  vision?: z.infer<typeof visionSchema>;
   goal?: Goal;
   minutesPerWeek?: number;
   answers: { dimension?: string; answer: string }[];
 }) {
-  const { goal } = body;
+  const { goal, vision } = body;
+  if (
+    vision &&
+    !body.answers.some((a) => a.dimension === 'vision' && a.answer === vision.title && !('source' in a))
+  )
+    return false;
   return (
     !goal ||
     (validGoal(goal, body.minutesPerWeek ?? 0) &&
@@ -67,6 +101,7 @@ function withSelectedGoal<T extends Parameters<typeof selectedGoal>[0]>(body: T)
   return goal && validGoal(goal, body.minutesPerWeek) && label === goalLabel(goal) ? { ...body, goal } : body;
 }
 const base = {
+  vision: visionSchema.optional(),
   goal: goalSchema.optional(),
   workshop: z.literal(true),
   requestId: z.uuid(),
@@ -105,11 +140,18 @@ export const workshopQuestion = z
   .object({
     ...base,
     facts: citations.optional(),
+    ambitionFirst: z.literal(true).optional(),
     minutesPerWeek: intakeSchema.shape.minutesPerWeek.optional(),
   })
   .strict()
   .refine(selectedGoal)
-  .refine((q) => q.answers.length < TIME_AFTER || !!q.minutesPerWeek)
+  .refine(
+    (q) =>
+      !!q.minutesPerWeek ||
+      (q.ambitionFirst
+        ? !q.answers.some((t) => t.dimension === 'vision') && q.answers.length < MAX_DISCOVERY - 1
+        : q.answers.length < TIME_AFTER),
+  )
   .transform(withSelectedGoal);
 export const workshopPlan = z
   .object({
@@ -144,7 +186,7 @@ export const nextDiscovery = z
     learned: citations,
     irrelevant: z.array(z.enum(['access', 'context', 'taste'])).max(3),
     unresolved: text(110).nullable(),
-    reaction: text(110),
+    reaction,
     prop: z.enum(objects),
     art: z.array(z.enum(objects)).max(4),
     hatIdea: text(70).nullable(),

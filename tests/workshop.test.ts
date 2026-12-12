@@ -150,7 +150,7 @@ describe('Pal’s workshop', () => {
   });
   it('rejects repeated questions or choices', () => {
     const rerouted = decideNext(request(3), { ...result, question: turns[0].question });
-    expect(rerouted).toMatchObject({ ready: false, question: { dimension: 'experience' } });
+    expect(rerouted).toMatchObject({ ready: false, question: { dimension: 'enjoyment' } });
     if (!rerouted.ready) expect(rerouted.question.question).not.toBe(turns[0].question);
     expect(() => decideNext(request(3), { ...result, options: ['A', 'B', 'a'] })).toThrow();
   });

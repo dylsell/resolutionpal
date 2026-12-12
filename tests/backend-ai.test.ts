@@ -339,6 +339,32 @@ describe('adaptive interview', () => {
 });
 
 describe('bounded model generation', () => {
+  it.each(['wrong kind', 'duplicate titles'])('repairs an annual collection with %s', async (flaw) => {
+    const goal = { kind: 'total' as const, unit: 'different novellas', count: 4, minutesPerUnit: 150 };
+    const vision = { kind: 'series' as const, title: 'A shelf of short mysteries', prerequisite: 'resources' as const };
+    const quiz = { answers: [
+      { question: 'What kind of books?', answer: 'Short mysteries' },
+      { question: 'Your year?', answer: vision.title, dimension: 'vision' as const },
+      { question: 'How many?', answer: '4 different novellas in 12 months', dimension: 'horizon' as const },
+    ], minutesPerWeek: 30, startDate: '2027-01-01' };
+    const { milestones: _milestones, maintenance: _maintenance, ...base } = coachedPlan;
+    const stages = base.yearPath.stages.map((stage,i) => ({
+      ...stage, title: ['The lost locket','Winter in Maine','Boat on the lake','The old lighthouse'][i],
+      nextAttempt: 'Read the next scene.', adjustment: 'Try a short story.',
+    }));
+    const make = (kind:string, list:typeof stages) => success({
+      ...yearlyScope, yearKind:kind, clarification:null, resourceEvidence:null, starterAccess:'not_needed',
+      plan:withModelRecipe({ ...base, resolution:'I’ll finish four short mystery novellas.', yearPath:{stages:list} }),
+    });
+    mock.create.mockResolvedValueOnce(flaw==='wrong kind' ? make('practice',stages)
+      : make('project_series',stages.map(s=>({...s,title:'The lost locket'}))))
+      .mockResolvedValueOnce(make('project_series',stages));
+    const result = await makePlanResult(quiz,store(),undefined,{adaptive:true, workshop:true, goal, vision});
+    expect(result).toMatchObject({plan:{goal,yearPath:{stages}}});
+    expect(JSON.parse(mock.create.mock.calls[0][0].input).vision).toEqual(vision);
+    expect(mock.create.mock.calls[1][0].instructions).toContain('one distinctly named project per unit');
+  });
+
   it('repairs a routine that quietly changes the chosen weekly commitment', async () => {
     const goal = { kind: 'weeks' as const, activity: 'Read', minutes: 10, sessions: 3, count: 42 };
     const quiz = { answers: [

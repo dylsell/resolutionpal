@@ -1788,3 +1788,25 @@ a {
   height: 40px;
 }
 .tally button:disabled { opacity: .45; }
+
+.goal-card.sketch {
+  padding: 11px 14px;
+  background: #fff6dc;
+}
+.goal-card.sketch .toy { flex: none; width: 30px; height: 30px; }
+.tally .log-unit {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  font-size: 15px;
+  font-weight: 900;
+  width: auto;
+  padding: 0 12px;
+  border-radius: 20px;
+}
+@media (max-width: 400px) {
+  .tally { gap: 5px; font-size: 14px; }
+  .tally input { width: 76px; }
+  .tally .log-unit { font-size: 14px; padding: 0 7px; }
+}

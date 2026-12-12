@@ -3,10 +3,18 @@ import { ArrowRight, ChevronDown, RefreshCw, Sparkles, Undo2 } from 'lucide-reac
 import Link from 'next/link';
 import { Shelf, Toy } from './pal';
 import { GoalCard } from './goal-card';
-import { checkpointGoal } from '@/lib/goal';
+import { adjustGoal, checkpointGoal, goalLabel } from '@/lib/goal';
 import { Header } from './header';
 import type { ResolutionPlan } from '@/lib/types';
-import { requestPlan, type Revision, type Workshop, type ObjectId, topics, objects } from '@/lib/workshop';
+import {
+  chosenVision,
+  requestPlan,
+  type Revision,
+  type Workshop,
+  type ObjectId,
+  topics,
+  objects,
+} from '@/lib/workshop';
 import { postApi, track } from '@/lib/client';
 import { formatDate } from '@/lib/dates';
 
@@ -44,6 +52,22 @@ export default function Pitch({
 
   async function revise(intent: Revision['intent']) {
     if (active.current) return;
+    if (
+      (intent === 'bigger' || intent === 'easier') &&
+      plan.goal &&
+      plan.goal.kind !== 'once' &&
+      workshop.minutes
+    ) {
+      const changed = adjustGoal(plan.goal, intent, workshop.minutes, chosenVision(workshop.turns));
+      if (goalLabel(changed) === goalLabel(plan.goal)) {
+        setMessage(
+          intent === 'bigger'
+            ? 'That’s the largest target I can fit into your year. You can edit your weekly time or choose a new idea.'
+            : 'This is already the smallest target for this idea. Try changing the first step.',
+        );
+        return;
+      }
+    }
     const c = new AbortController();
     active.current = c;
     setMessage('');
@@ -126,7 +150,7 @@ export default function Pitch({
             </div>
           </div>
           {plan.goal && (
-            <GoalCard goal={plan.goal}>
+            <GoalCard goal={plan.goal} vision={chosenVision(workshop.turns)}>
               <p>
                 <b>What counts</b> · {plan.successMeasure}
               </p>

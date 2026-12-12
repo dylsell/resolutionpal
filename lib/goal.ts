@@ -1,7 +1,14 @@
+// A direction is chosen before asking the visitor to commit to a number.
+export type Vision = {
+  title: string;
+  kind: 'series' | 'practice' | 'milestone' | 'single';
+  prerequisite: 'resources' | 'setting' | 'none';
+};
+
 // The same choice travels from the interview to the pitch and the year tracker.
 export type Goal =
   | { kind: 'weeks'; activity: string; minutes: number; sessions: number; count: number }
-  | { kind: 'total'; unit: string; count: number }
+  | { kind: 'total'; unit: string; count: number; minutesPerUnit?: number }
   | { kind: 'once'; finish: string };
 
 export function goalLabel(goal: Goal) {
@@ -13,10 +20,34 @@ export function goalLabel(goal: Goal) {
 
 const short = (v: string) => typeof v === 'string' && !!v.trim() && v.length <= 46;
 const within = (n: number, max: number) => Number.isInteger(n) && n > 0 && n <= max;
+// New offers allow eight weeks away. Legacy totals had no estimate and
+// remain readable. Reuse the same bound when changing ambition.
+export const ACTIVE_WEEKS = 44;
+export function capacity(goal: Extract<Goal, { kind: 'total' }>, budget: number) {
+  return goal.minutesPerUnit ? Math.floor((budget * ACTIVE_WEEKS) / goal.minutesPerUnit) : 1000000;
+}
+export function cadence(goal: Goal) {
+  if (goal.kind !== 'total' || !goal.minutesPerUnit) return '';
+  const cost = Math.ceil((goal.minutesPerUnit * goal.count) / ACTIVE_WEEKS);
+  const months = 12 / goal.count;
+  const pace =
+    months === 1
+      ? 'One a month'
+      : Number.isInteger(months) && goal.count > 1
+        ? 'One every ' + months + ' months'
+        : '';
+  return [pace, 'About ' + cost + ' min/week'].filter(Boolean).join(' · ');
+}
 export function validGoal(goal: Goal, budget: number) {
   if (!goal) return false;
   if (goal.kind === 'once') return short(goal.finish);
-  if (goal.kind === 'total') return short(goal.unit) && within(goal.count, 1000000);
+  if (goal.kind === 'total')
+    return (
+      short(goal.unit) &&
+      (goal.minutesPerUnit === undefined ||
+        (Number.isFinite(goal.minutesPerUnit) && goal.minutesPerUnit >= 0.001)) &&
+      within(goal.count, Math.min(1000000, capacity(goal, budget)))
+    );
   return (
     goal.kind === 'weeks' &&
     short(goal.activity) &&
@@ -29,12 +60,19 @@ export function validGoal(goal: Goal, budget: number) {
 
 // An ambition change must also change the number shown in check-ins. Keep the
 // session itself stable where possible, especially for someone with little time.
-export function adjustGoal(goal: Goal, direction: string | undefined, budget: number): Goal {
+export function adjustGoal(goal: Goal, direction: string | undefined, budget: number, vision?: Vision): Goal {
   if (goal.kind === 'once' || (direction !== 'bigger' && direction !== 'easier')) return goal;
   const sign = direction === 'bigger' ? 1 : -1;
   const step = Math.max(1, Math.round(goal.count / 6));
   if (goal.kind === 'total')
-    return { ...goal, count: Math.min(1000000, Math.max(1, goal.count + sign * step)) };
+    return {
+      ...goal,
+      count: Math.min(
+        vision?.kind === 'series' ? 12 : 1000000,
+        capacity(goal, budget),
+        Math.max(vision?.kind === 'series' ? 2 : 1, goal.count + sign * step),
+      ),
+    };
   const count = Math.min(52, Math.max(1, goal.count + sign * step));
   if (count !== goal.count) return { ...goal, count };
   const minutes = Math.max(1, Math.min(Math.floor(budget / goal.sessions), goal.minutes + sign));

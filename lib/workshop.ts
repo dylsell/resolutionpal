@@ -1,4 +1,4 @@
-import { goalLabel, validGoal, validTallies, type Goal, type Tally } from './goal';
+import { setTally, goalLabel, validGoal, validTallies, type Goal, type Tally, type Vision } from './goal';
 import type { AdaptiveJourney, AdaptiveTurn, ResolutionPlan, SavedJourney } from './types';
 import type { ResourceBrief } from './resources';
 import { addDays, localDate } from './dates';
@@ -40,6 +40,7 @@ export const first: Turn = {
 export type Turn = AdaptiveTurn & {
   facts?: import('./workshop-schema').Citation[];
   targets?: Goal[];
+  visions?: Vision[];
   art?: ObjectId[];
   hatIdea?: string;
   reaction?: string;
@@ -49,6 +50,7 @@ export type Turn = AdaptiveTurn & {
 export type Ready = { ready: true; reaction: string; resource: ResourceBrief | null };
 export type TurnResponse = Ready | { ready: false; question: Turn };
 export type Workshop = {
+  ambitionFirst?: true;
   turns: Turn[];
   minutes?: number;
   date?: string;
@@ -64,7 +66,12 @@ export type Revision = {
   start: string;
 };
 export const outcomes = ['full', 'little', 'stuck', 'change'] as const;
-export type Weekly = { day: string; outcome: (typeof outcomes)[number]; suggestion?: string };
+export type Weekly = {
+  viaMeter?: true;
+  day: string;
+  outcome: (typeof outcomes)[number];
+  suggestion?: string;
+};
 export type Companion = {
   tallies?: Tally[];
   pin?: ObjectId;
@@ -74,10 +81,21 @@ export type Companion = {
 };
 
 export function blank(): Workshop {
-  return { turns: [first], position: 0, page: 'answer' };
+  return { ambitionFirst: true, turns: [first], position: 0, page: 'answer' };
 }
 export function written(i: number) {
   return allowsWrittenAnswer(i) || i === 12 || i === 16;
+}
+export function chosenVision(turns: Turn[]) {
+  const turn = turns.find((t) => t.visions && t.answer && !t.source);
+  return turn?.visions?.find((v) => v.title === turn.answer);
+}
+// Old drafts keep their existing budget step. New interviews ask for
+// time immediately after the year choice, even when discovery ran longer.
+export function budgetAfter(state: Pick<Workshop, 'turns' | 'ambitionFirst'>) {
+  if (!state.ambitionFirst) return TIME_AFTER;
+  const vision = state.turns.findIndex((t) => t.dimension === 'vision');
+  return vision === -1 ? MAX_DISCOVERY - 1 : vision + 1;
 }
 export function chosenGoal(turns: Turn[]) {
   for (const t of turns) {
@@ -109,11 +127,14 @@ export function changeAnswer(state: Workshop, answer: string, source?: 'written'
     };
   }
   const next = [...turns.slice(0, i), { ...turns[i], answer, source }];
+  const budgetAt = budgetAfter({ ...state, turns: next });
+  const minutes = state.ambitionFirst && i < budgetAt ? undefined : state.minutes;
   return {
+    ambitionFirst: state.ambitionFirst,
     turns: next,
     position: i,
-    minutes: state.minutes,
-    page: !state.minutes && next.length >= TIME_AFTER ? 'time' : 'answer',
+    minutes,
+    page: !minutes && next.length >= budgetAt ? 'time' : 'answer',
   };
 }
 export function validWorkshop(w: Workshop) {
@@ -151,6 +172,17 @@ export function validWorkshop(w: Workshop) {
                 Number.isInteger(f.turn) &&
                 f.turn >= 1 &&
                 f.turn <= i,
+            ))) &&
+        (t.visions === undefined ||
+          (Array.isArray(t.visions) &&
+            t.dimension === 'vision' &&
+            t.visions.length === t.options.length &&
+            t.visions.every(
+              (v, i) =>
+                v &&
+                v.title === t.options[i] &&
+                ['series', 'practice', 'milestone', 'single'].includes(v.kind) &&
+                ['resources', 'setting', 'none'].includes(v.prerequisite),
             ))) &&
         (t.targets === undefined ||
           (t.dimension === 'horizon' &&
@@ -204,6 +236,42 @@ export function recordWeek(
   const weeks = plan.companion?.weeks?.filter((w) => weekOf(start, w.day) !== week) ?? [];
   return { ...plan.companion, accepted: true, weeks: [...weeks, { day, outcome }] };
 }
+// A counted day or finished unit is itself a check-in. Correcting a
+// number must not erase an explicit reflection or move an older week to today.
+export function logUnits(
+  plan: ResolutionPlan,
+  start: string,
+  week: number,
+  amount: number,
+  today = localDate(),
+): Companion {
+  const current = plan.companion ?? {};
+  const previous = current.tallies ?? [];
+  const index = weekOf(start, today);
+  if (
+    !plan.goal ||
+    plan.goal.kind === 'once' ||
+    week > index ||
+    (plan.goal.kind === 'weeks' && (amount > 7 || week >= 52))
+  )
+    return current;
+  const tallies = setTally(previous, week, amount);
+  if (tallies === previous) return current;
+  const weeks = current.weeks ?? [];
+  const other = weeks.filter((w) => weekOf(start, w.day) !== week);
+  const existing = weeks.find((w) => weekOf(start, w.day) === week);
+  if (!amount) return { ...current, tallies, weeks: existing?.viaMeter ? other : weeks };
+  if (
+    existing &&
+    !existing.viaMeter &&
+    (week !== index || amount <= (previous.find((v) => v.week === week)?.amount ?? 0))
+  )
+    return { ...current, tallies };
+  const day = week === index ? today : (existing?.day ?? addDays(start, 7 * week));
+  other.push({ day, outcome: 'full', viaMeter: true });
+  return { ...current, accepted: true, tallies, weeks: other.sort((a, b) => a.day.localeCompare(b.day)) };
+}
+
 export function validCompanion(value: Companion) {
   return (
     value &&
@@ -230,6 +298,7 @@ export function requestPlan(w: Workshop, revision?: Revision) {
     workshop: true,
     answers: answers(w.turns),
     goal: chosenGoal(w.turns),
+    vision: chosenVision(w.turns),
     minutesPerWeek: w.minutes,
     startDate: w.date,
     revision,

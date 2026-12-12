@@ -4,7 +4,15 @@ import { Pal, Toy } from './pal';
 import type { Intake, ResolutionPlan } from '@/lib/types';
 import { localDate, formatDate, addDays } from '@/lib/dates';
 import { yearCheckpointDate } from '@/lib/calendar';
-import { weekOf, recordWeek, outcomes, type Companion, type Weekly, type ObjectId } from '@/lib/workshop';
+import {
+  weekOf,
+  logUnits,
+  recordWeek,
+  outcomes,
+  type Companion,
+  type Weekly,
+  type ObjectId,
+} from '@/lib/workshop';
 import { postApi, track } from '@/lib/client';
 
 const labels = ['I did it', 'I did a little', 'I got stuck', 'Let’s change something'];
@@ -40,6 +48,7 @@ export default function WeeklyVisit({
     };
   }, []);
   const companion = plan.companion ?? {};
+  const counted = plan.goal && plan.goal.kind !== 'once';
   const weeks = companion.weeks ?? [];
   const last = weeks.at(-1);
   const index = weekOf(startDate, today);
@@ -165,7 +174,16 @@ export default function WeeklyVisit({
             index={index}
             start={startDate}
             busy={busy}
-            update={(tallies) => update({ ...companion, tallies })}
+            update={(week, amount) => {
+              if (active.current) return;
+              if (amount > 0 && week === index && (!current || !attempted(current))) {
+                if (!current) track('week_checked');
+                track('week_attempt');
+                if (missed) track('week_return');
+              }
+              update(logUnits(plan, startDate, week, amount, today));
+              setError('');
+            }}
           />
         )}
         {closed ? (
@@ -200,7 +218,11 @@ export default function WeeklyVisit({
                 : missed
                   ? 'Welcome back. Start here.'
                   : current && attempted(current)
-                    ? 'That counts. Keep going!'
+                    ? current.outcome === 'little'
+                      ? 'Small steps matter.'
+                      : counted
+                        ? 'Progress saved!'
+                        : 'That counts. Keep going!'
                     : current
                       ? 'Let’s make this easier.'
                       : 'How’s it going?'}
@@ -211,16 +233,18 @@ export default function WeeklyVisit({
                 role="group"
                 aria-label="How much of the activity did you try this week?"
               >
-                {outcomes.map((outcome, i) => (
-                  <button
-                    key={outcome}
-                    disabled={busy}
-                    onClick={() => report(outcome)}
-                    aria-pressed={current?.outcome === outcome}
-                  >
-                    {labels[i]}
-                  </button>
-                ))}
+                {outcomes.map((outcome, i) =>
+                  counted && outcome === 'full' ? null : (
+                    <button
+                      key={outcome}
+                      disabled={busy}
+                      onClick={() => report(outcome)}
+                      aria-pressed={current?.outcome === outcome}
+                    >
+                      {labels[i]}
+                    </button>
+                  ),
+                )}
               </div>
             )}
             <p className="weekly-focus" aria-live="polite">
@@ -270,7 +294,8 @@ export default function WeeklyVisit({
               .reverse()
               .map((w) => (
                 <p key={w.day}>
-                  {formatDate(w.day, true)} · {labels[outcomes.indexOf(w.outcome)]}
+                  {formatDate(w.day, true)} ·{' '}
+                  {w.viaMeter ? 'Logged progress' : labels[outcomes.indexOf(w.outcome)]}
                   {w.suggestion && ' · ' + w.suggestion}
                 </p>
               ))}

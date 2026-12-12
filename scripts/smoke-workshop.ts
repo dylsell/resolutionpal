@@ -4,7 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { QuotaStore } from '../lib/server/store';
 import { discover, pitch } from '../lib/server/workshop';
-import { answers, chosenGoal, MAX_DISCOVERY, MIN_DISCOVERY, topics, first, type Turn } from '../lib/workshop';
+import {
+  answers,
+  chosenVision,
+  chosenGoal,
+  MAX_DISCOVERY,
+  MIN_DISCOVERY,
+  topics,
+  first,
+  type Turn,
+} from '../lib/workshop';
 import { localDate } from '../lib/dates';
 
 const cases = [
@@ -28,7 +37,8 @@ const cases = [
   },
 ];
 async function main() {
-  if (!process.env.OPENAI_API_KEY) throw new Error('Configure the OpenAI key privately before running this test.');
+  if (!process.env.OPENAI_API_KEY)
+    throw new Error('Configure the OpenAI key privately before running this test.');
   const directory = mkdtempSync(join(tmpdir(), 'pal-workshop-'));
   const store = new QuotaStore(join(directory, 'test.sqlite3'), {
     dailyMicros: 1_000_000,
@@ -50,25 +60,31 @@ async function main() {
           {
             workshop: true,
             answers: answers(turns),
+            ambitionFirst: true,
+            vision: chosenVision(turns),
             goal: chosenGoal(turns),
             facts: turns.at(-1)?.facts,
-            minutesPerWeek: turns.length >= 3 ? minutesPerWeek : undefined,
+            minutesPerWeek:
+              chosenVision(turns) || turns.length >= MAX_DISCOVERY - 1 ? minutesPerWeek : undefined,
             requestId: crypto.randomUUID(),
           },
           store,
         );
         if (next.ready) break;
         const question = next.question;
+        if (question.targets && !chosenVision(turns)) throw Error('Premature goal');
         turns.push({
           ...question,
           answer: question.options.find((o) => scenario.prefer.test(o)) ?? question.options[0],
         });
       }
-      if (turns.length < MIN_DISCOVERY || turns.length > MAX_DISCOVERY) throw Error('Unexpected question count');
+      if (turns.length < MIN_DISCOVERY || turns.length > MAX_DISCOVERY)
+        throw Error('Unexpected question count');
       const result = await pitch(
         {
           workshop: true,
           answers: answers(turns),
+          vision: chosenVision(turns),
           goal: chosenGoal(turns),
           minutesPerWeek,
           startDate: localDate(),

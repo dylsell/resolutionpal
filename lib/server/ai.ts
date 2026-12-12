@@ -1,7 +1,7 @@
 import OpenAI from 'openai';
 import { zodTextFormat } from 'openai/helpers/zod';
 import { z } from 'zod';
-import { adjustGoal, type Goal } from '../goal';
+import { adjustGoal, type Goal, type Vision } from '../goal';
 import { normalizeResourceQuery } from '../resources';
 import { ADAPTIVE_MIN_ANSWERS, allowsWrittenAnswer, isDiscoveryLookupTitle, questionDimensions, QUIZ_CONVERSATION_LENGTH } from '../quiz';
 import type { DiscoveryPreview, FollowupQuestion, Intake, PlanInput, PlanResultResponse } from '../types';
@@ -358,7 +358,7 @@ TIME ACCOUNTING: The entire weekly allowance is ${minutes} minutes, INCLUDING se
         return '\nREPAIR REQUIRED: Follow the supplied goal exactly. For weeks, the first weeklyRoutine row must use goal.sessions for sessionsPerWeek and goal.minutes for minutesPerSession. Use the selected annual count, leave room for missed weeks and end at month 12.';
       }
       if (category === 'year_path' || category === 'plan_scope') {
-        return '\nREPAIR REQUIRED: Keep the annual aim distinct from the first practice. A year plan needs 2–12 increasing stage months with Month 12 last. Use a null yearPath only for a one-off goal supported by the original written answer or the whole horizon answer, and quote that evidence.';
+        return '\nREPAIR REQUIRED: Keep the annual aim distinct from the first practice. A year plan needs 2–12 increasing stage months with Month 12 last. For a series use project_series with one distinctly named project per unit at the specified months. Use a null yearPath only for a one-off goal supported by the original written answer or the whole horizon answer, and quote that evidence.';
       }
       if (category === 'resource_evidence') {
         return '\nREPAIR REQUIRED: For available, copy one short, exact, contiguous phrase from a single answer that confirms the person already has access. Keep its original wording. Ask for what is missing if access was not confirmed.';
@@ -407,7 +407,7 @@ export async function makePlanResult(
   input: QuizPlanInput,
   store: QuotaStore,
   clarification?: { question: string; answer: string },
-  discovery?: { adaptive: true; preview?: DiscoveryPreview; workshop?:true; goal?:Goal; resourceHint?:string; revision?:import("../workshop").Revision },
+  discovery?: { adaptive: true; preview?: DiscoveryPreview; workshop?:true; goal?:Goal; vision?:Vision; resourceHint?:string; revision?:import("../workshop").Revision },
 ) {
   const options = planGenerationOptions(input.minutesPerWeek, store);
   const horizon = input.answers.findLast(turn => turn.dimension === 'horizon');
@@ -415,8 +415,9 @@ export async function makePlanResult(
   const writtenOpener = opener && 'source' in opener && opener.source === 'written';
   const adaptive = discovery?.adaptive;
   const initialGoal = discovery?.revision?.goal ?? discovery?.goal;
-  const goal = initialGoal && adjustGoal(initialGoal, discovery?.revision?.intent, input.minutesPerWeek);
-  const stageMonths = goal?.kind === 'total' && goal.count >= 2 && goal.count <= 12
+  const goal = initialGoal && adjustGoal(initialGoal, discovery?.revision?.intent, input.minutesPerWeek, discovery?.vision);
+  const series = discovery?.vision?.kind === 'series' && goal?.kind === 'total';
+  const stageMonths = discovery?.vision?.kind === 'milestone' ? undefined : goal?.kind === 'total' && goal.count >= 2 && goal.count <= 12
     ? Array.from({ length: goal.count }, (_, i) => Math.ceil(12 * (i + 1) / goal.count))
     : discovery?.revision && ["easier","bigger"].includes(discovery.revision.intent) ? undefined : horizon && selectedStageMonths(horizon.answer, adaptive);
   const canBeFinite = goal ? goal.kind === 'once' : (adaptive || !stageMonths) && (horizon || writtenOpener);
@@ -441,6 +442,10 @@ If resourceHint is present, use that exact public search target for the acquisit
     : `\nThe goal field is the authoritative target including any requested adjustment. It supersedes earlier numbers. Use its exact amounts, unit and cadence in the first-person resolution and the year path. Explain what counts in one short sentence in successMeasure. The app shows proportional cumulative targets over the year. ${goal.kind === 'weeks'
       ? `Use yearKind practice. The first weeklyRoutine row MUST have sessionsPerWeek ${goal.sessions} and minutesPerSession ${goal.minutes}. Count a week when the planned days are met. Allow ${52 - goal.count} weeks of flexibility. Make the final test about reaching ${goal.count} qualifying weeks.`
       : 'Each unit is a completed result. Use project_series for a series of projects only. Otherwise use milestone. Make the final check about the full selected count.'}`;
+  const destination = !discovery?.vision ? '' : `
+Use the selected vision as the destination. Anchor the title and first-person promise in what they want to experience and why, alongside the exact target. Show how their starting point and access affect the first move. Name the obstacle, explain how the recovery works, and distinguish an uncounted small attempt from a completed unit. ${series
+    ? 'Use yearKind project_series. Return exactly one stage per finished work, starting with the chosen first object unless the revision changes it. Name a different specific, tangible result in each title, connected by the attraction they chose. Each stage test checks that its own work is finished. No generic steps, refinements or numbered placeholders. Respect the estimated effort and existing resources.'
+    : discovery.vision.kind === 'milestone' ? 'Use yearKind milestone. Show increasing cumulative tests and the exact final total.' : ''}`;
   const schema = discovery?.workshop
     ? (canBeFinite ? adaptivePlanResultModelSchema.extend({plan:adaptivePlanResultModelSchema.shape.plan.unwrap(),clarification:z.null()}) : adaptiveAnnualPlanResultModelSchema.extend({plan:adaptiveAnnualPlanResultModelSchema.shape.plan.unwrap(),clarification:z.null()}))
     : adaptive
@@ -450,9 +455,9 @@ If resourceHint is present, use that exact public search target for the acquisit
     ...options,
     maxTokens: adaptive ? 4200 : 3600,
     instructions: options.instructions + yearPathInstructions + firstSessionInstructions + (discovery?.workshop ? '\n'+accessInstructions : readinessInstructions) + annualQualityInstructions +
-      (adaptive ? adaptivePlanningInstructions : '') + scopeInstructions + cadenceInstructions + startingInstructions + finalInstructions + commitment,
+      (adaptive ? adaptivePlanningInstructions : '') + scopeInstructions + cadenceInstructions + startingInstructions + finalInstructions + commitment + destination,
     input: {
-      ...input, ...(goal && { goal }), clarification, ...(discovery?.resourceHint && {resourceHint:discovery.resourceHint}), ...(discovery?.revision && {revision:discovery.revision}),
+      ...input, ...(goal && { goal }), ...(discovery?.vision && { vision: discovery.vision }), clarification, ...(discovery?.resourceHint && {resourceHint:discovery.resourceHint}), ...(discovery?.revision && {revision:discovery.revision}),
       openingAim: opener?.answer,
       firstActivity: input.answers.findLast(turn => turn.dimension === 'outcome')?.answer,
       chosenHorizon: horizon?.answer,
@@ -478,6 +483,12 @@ If resourceHint is present, use that exact public search target for the acquisit
           if (!explicitlyFinite || plan.yearPath !== null) throw new Error('Invalid plan scope');
         } else if (plan.yearPath === null) {
           throw new Error('Invalid plan scope');
+        }
+        if ((discovery?.vision?.kind === 'practice' && yearKind !== 'practice') ||
+          (discovery?.vision?.kind === 'milestone' && yearKind !== 'milestone')) throw new Error('Invalid year path');
+        if (series && (yearKind !== 'project_series' ||
+          new Set(plan.yearPath?.stages.map(s => s.title.trim().toLowerCase())).size !== goal.count)) {
+          throw new Error('Invalid year path');
         }
         if (stageMonths && (!adaptive || yearKind === 'project_series')
           && plan.yearPath?.stages.map(stage => stage.throughMonth).join() !== stageMonths.join()) {

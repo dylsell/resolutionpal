@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { type QuestionDimension as Dimension } from '../quiz';
-import { MAX_DISCOVERY, MIN_DISCOVERY, type Turn } from '../workshop';
+import { topics, MAX_DISCOVERY, MIN_DISCOVERY, type Turn } from '../workshop';
 import { type Citation, type factors, type nextDiscovery, type workshopQuestion } from '../workshop-schema';
 
 type Request = z.infer<typeof workshopQuestion>;
@@ -9,7 +9,8 @@ type Factor = (typeof factors)[number];
 
 // Each decision gets one slot. A free-form "decision" string is never the key.
 export const decisions = {
-  outcome: 'The actual activity, subject or object. A method like a kit is insufficient.',
+  outcome:
+    'Pick among vivid concrete activities, named projects or subjects. Every option should resolve the choice in a single tap.',
   enjoyment: 'One distinguishing taste or interest that will change the recommendation.',
   personal_value: 'The payoff in their life. Never ask for another variant of the activity.',
   experience: 'Recent baseline. Use observable quantities (including zero) or actual skill, not aspirations.',
@@ -17,9 +18,15 @@ export const decisions = {
   setting: 'An environmental constraint that changes feasibility. Only if it matters.',
   cue: 'A reliable opportunity to act. If timing is known, skip it.',
   friction: 'What actually stopped them last time or is most likely to interfere.',
-  recovery: 'A specific restart after the known obstacle or a missed week. No catch-up.',
-  progress: 'One clear rule for what counts toward the chosen target. Do not renegotiate pace.',
+  recovery: 'A specific restart or alternative that directly solves the stated obstacle. No catch-up.',
+  support:
+    'What kind of encouragement would they like when they reach a milestone? Include a private option.',
+  progress:
+    'What evidence of progress would they enjoy keeping? Do not renegotiate pace or the counting rule.',
   adaptation: 'A concrete test for when to scale back, progress or switch tactics over the year.',
+  variety:
+    'How much novelty or specialization would keep the year interesting? Do not change the annual target.',
+  checkpoint: 'An early sign the activity is paying off in real life, separate from the annual quota.',
   method: 'A consequential technique, material or budget constraint still blocking a real attempt.',
 } as const;
 type Key = keyof typeof decisions;
@@ -42,92 +49,162 @@ export const normalize = (s: string) =>
 
 // Evidence belongs to the prompt it preceded. Editing an answer discards
 // downstream prompts, so facts from the old branch cannot survive the edit.
-export function citationsFor(req: Request, learned: Citation[] = []) {
-  const facts = new Map<Factor, Citation>();
-  for (const f of [...(req.facts ?? []), ...learned]) {
-    const source = req.answers[f.turn - 1]?.answer;
-    const phrase = normalize(f.quote);
-    if (source && phrase && (' ' + normalize(source) + ' ').includes(' ' + phrase + ' '))
-      facts.set(f.factor, f);
-  }
-  return [...facts.values()];
+/** A topic or way to get started can't stand in for something to do. */
+const generic = new Set(
+  [
+    ...topics,
+    'something useful',
+    'a project',
+    'something creative',
+    'a small model',
+    'a model',
+    'making things',
+    'a beginner project',
+    'a small project',
+    'something simple',
+    'a craft',
+    'a hobby',
+    'something fun',
+    'something',
+    'another project',
+    'a class',
+    'make things',
+    'a template',
+    'a starter kit',
+  ].map(normalize),
+);
+export function concrete(answer: string) {
+  const value = normalize(answer);
+  return (
+    !!value &&
+    !generic.has(value) &&
+    !/^(?:(?:i|d|like|want|to|do|start|use|using|a|an|the|with|buy|get|try|make|build|beginner|starter|easy|simple|small|tiny|new|some|from|something|things|kit|template) )*(kit|kits|supplies|class|model|project|something|template|tutorial|app|thing|things)$/.test(
+      value,
+    )
+  );
 }
 
+function supported(req: Request, f: Citation) {
+  const t = req.answers[f.turn - 1];
+  const phrase = normalize(f.quote);
+  if (!t || !phrase || !(' ' + normalize(t.answer) + ' ').includes(' ' + phrase + ' ')) return false;
+  // Selecting a category cannot establish a preference, baseline or access.
+  if (f.turn === 1 && !('source' in t)) return false;
+  if (f.factor === 'aim')
+    return (t.dimension === 'outcome' || 'source' in t) && concrete(t.answer) && concrete(phrase);
+  if (f.factor === 'taste' || f.factor === 'motivation') {
+    return ['personal_value', 'enjoyment'].includes(t.dimension ?? '') || 'source' in t;
+  }
+  // In a new interview only a free-form answer or the matching
+  // decision can establish a baseline, constraint, cue or obstacle.
+  if (
+    req.ambitionFirst &&
+    !('source' in t) &&
+    ['experience', 'access', 'context', 'friction', 'rhythm'].includes(f.factor)
+  )
+    return !!t.dimension && mapped[t.dimension] === f.factor;
+  // Proposed numbers and prompts are not evidence of past experience.
+  return t.dimension !== 'horizon' && t.dimension !== 'vision';
+}
+
+export function citationsFor(req: Request, learned: Citation[] = []) {
+  const facts = new Map<Factor, Citation>();
+  for (const f of [...(req.facts ?? []), ...learned]) if (supported(req, f)) facts.set(f.factor, f);
+  return [...facts.values()];
+}
 function asked(req: Request, dimension: Dimension) {
   return (
-    req.answers.some((t) => t.dimension === dimension) ||
+    req.answers.some((t) => t.dimension === dimension && (dimension !== 'outcome' || concrete(t.answer))) ||
     citationsFor(req).some((f) => f.factor === mapped[dimension])
   );
 }
 
-export function needsGoal(req: Request) {
-  const n = req.answers.length;
-  if (req.goal || !req.minutesPerWeek || n < 3 || n >= MAX_DISCOVERY) return false;
-  // Old saved interviews can have a vague "horizon" but no quantified choice.
-  return n >= 5 || (asked(req, 'experience') && (asked(req, 'outcome') || n >= 4));
+function hasSubject(req: Request) {
+  return asked(req, 'outcome');
+}
+function hasInterest(req: Request) {
+  return asked(req, 'enjoyment') || asked(req, 'personal_value');
 }
 
+export function needsVision(req: Request) {
+  return (
+    !!req.ambitionFirst &&
+    !req.vision &&
+    !req.goal &&
+    req.answers.length < MAX_DISCOVERY - 1 &&
+    hasSubject(req) &&
+    hasInterest(req)
+  );
+}
+
+function prerequisite(req: Request) {
+  const dimension = req.vision?.prerequisite;
+  if (dimension && dimension !== 'none' && !asked(req, dimension)) return dimension;
+}
+
+export function needsGoal(req: Request) {
+  const n = req.answers.length;
+  if (req.goal || !req.minutesPerWeek || n >= MAX_DISCOVERY) return false;
+  // Keep the last decision for the target in a long or migrated draft.
+  if (n === MAX_DISCOVERY - 1) return true;
+  if (req.ambitionFirst && !req.vision) return false;
+  if (!hasSubject(req) || !hasInterest(req)) return false;
+  return (
+    !prerequisite(req) &&
+    (asked(req, 'experience') || (!req.ambitionFirst && req.answers.some((t) => t.dimension === 'horizon')))
+  );
+}
+
+const followThrough: Key[] = ['cue', 'friction', 'recovery'];
 export function agenda(req: Request): Key[] {
   const n = req.answers.length;
-  const keys = Object.keys(decisions) as Key[];
   if (n >= MAX_DISCOVERY) return [];
-  const available = keys.filter((d) => {
-    // One refinement for a broad choice like "something useful". Never reopen
-    // the activity after the annual commitment, or on the same turn twice.
-    if (d === 'outcome')
-      return (
-        !req.goal &&
-        !citationsFor(req).some((f) => f.factor === 'aim') &&
-        req.answers.filter((a) => a.dimension === d).length < 2
-      );
-    if (asked(req, d)) return false;
+  if (!req.goal) {
+    // Discover and imagine first. Only a written opening can already name
+    // both a concrete activity and the reason for choosing it.
+    if (!hasSubject(req)) {
+      const typed = n === 1 && 'source' in req.answers[0];
+      return typed ? ['outcome', 'enjoyment', 'personal_value'] : ['outcome'];
+    }
+    if (!hasInterest(req)) return ['enjoyment', 'personal_value'];
+    if (needsVision(req)) return [];
+    if (!asked(req, 'experience')) return ['experience'];
+    const need = prerequisite(req);
+    if (need) return [need];
+    return [];
+  }
+  const available = (Object.keys(decisions) as Key[]).filter((d) => {
+    if (d === 'outcome' || asked(req, d)) return false;
     if (d === 'recovery') return asked(req, 'friction');
-    if (d === 'adaptation' || d === 'progress') return !!req.goal;
-    if (d === 'method') return !!req.goal && (asked(req, 'resources') || asked(req, 'setting'));
+    if (d === 'method') return asked(req, 'resources') || (!!req.vision && n < MIN_DISCOVERY);
+    if (d === 'variety' || d === 'checkpoint') return !!req.vision && n < MIN_DISCOVERY;
+    if (req.vision) {
+      if (d === 'resources' || d === 'setting' || d === 'experience' || d === 'enjoyment') return false;
+      if (d === 'progress' && req.goal?.kind === 'weeks' && n >= MIN_DISCOVERY) return false;
+    }
     return true;
   });
-  if (!req.goal) {
-    if (n === 3 && !asked(req, 'outcome'))
-      return available.filter((d) => d === 'outcome' || d === 'experience');
-    if (n >= 3 && !asked(req, 'experience')) return ['experience'];
-    return available.filter((d) =>
-      ['outcome', 'enjoyment', 'experience', 'personal_value', 'resources', 'setting'].includes(d),
-    );
+  if (req.vision) {
+    const essentials = available.filter((d) => followThrough.includes(d));
+    if (essentials.length) return essentials;
+    // Give a short path a useful decision about how to sustain the year.
+    if (n < MIN_DISCOVERY && available.includes('adaptation')) return ['adaptation'];
   }
   return available;
 }
 
-// Direct answers stay settled even when a later model turn forgets to cite
-// them. Volunteered information also counts, with an exact answer as evidence.
-export function evidence(req: Request, r: Assessment) {
-  const known = new Set<Factor>();
-  for (const a of req.answers) {
-    const factor = a.dimension && mapped[a.dimension];
-    if (factor) known.add(factor);
-  }
-  if (req.goal) {
-    known.add('scope');
-    known.add('success');
-  }
-  for (const f of citationsFor(req, r.learned)) known.add(f.factor);
-  r.irrelevant.forEach((f) => known.add(f));
-  return known;
-}
-
 export function missing(req: Request, r: Assessment, open: Key[]) {
-  const known = evidence(req, r);
+  const known = new Set<Factor>(citationsFor(req, r.learned).map((f) => f.factor));
+  r.irrelevant.forEach((f) => known.add(f));
   const gaps = open.filter((d) => {
-    if (d === 'outcome' && asked(req, d)) {
-      return !!r.unresolved && !citationsFor(req, r.learned).some((f) => f.factor === 'aim');
-    }
     const factor = mapped[d];
     if (factor && known.has(factor)) return false;
     if (req.answers.length < MIN_DISCOVERY) return true;
-    // Extra turns need a specific gap, never a request for another flavor
-    // of the first session. An optional method is useful only if pivotal.
+    if (req.vision)
+      return followThrough.includes(d) || (d === 'method' && r.dimension === d && !!r.unresolved);
     return !!factor || d === 'recovery' || (d === 'method' && r.dimension === d && !!r.unresolved);
   });
-  const due = gaps.filter((d) => ['experience', 'cue', 'friction', 'recovery'].includes(d));
+  const due = gaps.filter((d) => d === 'experience' || followThrough.includes(d));
   return req.answers.length >= 8 && due.length ? due : gaps;
 }
 
@@ -164,6 +241,15 @@ export function repeated(req: Request, question: string, options: string[]) {
 // A model that proposes a settled decision should never strand the user on
 // "try again". Prefer an actionable open question with no new assumptions.
 const backup: Partial<Record<Key, [string, string[]]>> = {
+  enjoyment: [
+    'What part would you most look forward to?',
+    [
+      'Discovering something new',
+      'Making something I can share',
+      'Seeing my skill grow',
+      'Losing track of time',
+    ],
+  ],
   experience: [
     'Over the last four weeks, how often did you do this?',
     ['I haven’t started yet', 'Once or twice in total', 'About once a week', 'Several times a week'],
@@ -206,8 +292,24 @@ const backup: Partial<Record<Key, [string, string[]]>> = {
     ],
   ],
   progress: [
-    'How will you know a session counts?',
-    ['I’ve put in the planned time', 'I’ve reached a clear stopping point', 'I can show what I did'],
+    'What would you enjoy looking back on in December?',
+    ['A photo collection', 'A few short notes', 'Just my total here'],
+  ],
+  support: [
+    'How would you like to celebrate a milestone?',
+    ['Quietly mark it for myself', 'Tell a friend', 'Show someone what I learned'],
+  ],
+  variety: [
+    'How would you like this to evolve over the year?',
+    ['Go deeper into one specialty', 'Explore several related ideas', 'Build toward a personal challenge'],
+  ],
+  checkpoint: [
+    'Which change would you most like to notice in the first month?',
+    ['Starting takes less effort', 'I can do something new', 'I look forward to the next time'],
+  ],
+  method: [
+    'What would help you through an unfamiliar step?',
+    ['A worked example', 'A short video', 'Room to experiment first'],
   ],
 };
 export function alternative(req: Request, open: Key[]): Turn | undefined {
@@ -222,9 +324,33 @@ export function alternative(req: Request, open: Key[]): Turn | undefined {
       options,
       prop: 'target',
       style: 'choice',
-      reaction: req.goal
-        ? 'Let’s see how this holds up in a real week.'
-        : 'Let’s find a pace that fits where you are today.',
+      reaction: responseFor(dimension),
     };
   }
+}
+
+const replies: Partial<Record<Dimension, string>> = {
+  outcome: 'Let’s try a few ideas on for size.',
+  enjoyment: 'I want to know which part you’d look forward to.',
+  personal_value: 'Let’s give this a reason to stick.',
+  vision: 'Fast-forward a year. Which version makes you smile?',
+  experience: 'Let’s see where you’re starting from.',
+  setting: 'Let’s work with what’s around you.',
+  resources: 'I can help you find what’s missing.',
+  horizon: 'I’ve left room for the occasional messy week.',
+  cue: 'Let’s find a moment you already have.',
+  friction: 'What tends to trip you up on a busy week?',
+  recovery: 'Let’s make a way back in, even on a tough day.',
+  adaptation: 'You can change the pace along the way.',
+  progress: 'Let’s give you something to look back on.',
+  variety: 'Let’s leave room for a few surprises.',
+  checkpoint: 'The first month can tell us a lot.',
+  support: 'I’m always up for celebrating.',
+  method: 'Let’s get the details right.',
+};
+export function responseFor(dimension: Dimension, reaction?: string) {
+  const sentence = reaction?.trim().match(/^.{1,108}?[.!?](?=\s|$)/u)?.[0];
+  if (sentence && !/\b(?:and|the|is|to|your|with|a|an|of|at|by|for|that|or)[.!?]$/i.test(sentence))
+    return sentence;
+  return replies[dimension] ?? 'I’m putting your choices together.';
 }

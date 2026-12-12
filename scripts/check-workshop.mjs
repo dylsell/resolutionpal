@@ -64,27 +64,48 @@ async function flow(n, width) {
       await pg.locator('.wild').waitFor();
       await save(pg, 'hat');
     }
-    if (n === 1 && i === 5) {
-      await pg.reload();
+    if (n === 3 && i === 7) {
+      // Alter an early decision and check the time and target are rebuilt from that point.
+      for (let j = 6; j >= 4; j--) {
+        await click(pg, 'Back');
+        await pg.getByText('Question ' + j, { exact: true }).waitFor();
+      }
+      await pg.locator('.picks button').nth(2).click();
       await pg.getByText('Question 5', { exact: true }).waitFor();
-      await click(pg, 'Back');
-      await pg.getByText('Question 4', { exact: true }).waitFor();
-      await click(pg, '1 hour');
-      await pg.getByText('Question 5', { exact: true }).waitFor();
+      assert.equal((await saved(pg)).workshop.minutes, undefined);
+      await click(pg, '30 minutes');
+      await pg.getByText('Question 6', { exact: true }).waitFor();
+      await pg.locator('.picks button').first().click();
+      await pg.getByText('Question 7', { exact: true }).waitFor();
     }
-    if (i === 4) await click(pg, '30 minutes');
+    if (n === 1 && i === 6) {
+      await pg.reload();
+      await pg.getByText('Question 6', { exact: true }).waitFor();
+      await click(pg, 'Back');
+      await pg.getByText('Question 5', { exact: true }).waitFor();
+      await click(pg, '1 hour');
+      await pg.getByText('Question 6', { exact: true }).waitFor();
+    }
+    if (i === 4) {
+      await pg.getByText('Picture your year').waitFor();
+      if (n === 2) {
+        await pg.waitForTimeout(400);
+        await save(pg, 'maker-vision');
+      }
+    }
+    if (i === 5) await click(pg, '30 minutes');
     else if (i === last) await pg.locator('.dates button').first().click();
     else {
-      if (n === 0 && i === 6) {
+      if (n === 0 && i === 8) {
         await pg.getByText('Pal’s pick', { exact: true }).waitFor();
         await save(pg, 'walking-options');
       }
-      if (n === 0 && i === 10) await save(pg, 'walking-restart');
+      if (n === 0 && i === 11) await save(pg, 'walking-restart');
       if (n === 2 && i === 8) {
         await pg.waitForTimeout(300);
         await save(pg, 'interview');
       }
-      const choice = i === 6 && n !== 2 && n !== 0 ? (n === 5 ? 2 : 1) : 0;
+      const choice = 0;
       await pg.locator('.picks button').nth(choice).click();
     }
   }
@@ -96,6 +117,12 @@ async function flow(n, width) {
   const pitch = await saved(pg);
   assert.equal(pitch.workshop.turns.length, last - 2);
   if (n === 1) assert.equal(pitch.intake.minutesPerWeek, 60);
+  assert.deepEqual(
+    pitch.workshop.turns.slice(1, 7).map((t) => t.dimension),
+    n === 4
+      ? ['outcome', 'personal_value', 'vision', 'experience', 'horizon', 'cue']
+      : ['outcome', 'personal_value', 'vision', 'experience', n === 0 ? 'setting' : 'resources', 'horizon'],
+  );
   const goal = pitch.plan.goal;
   assert.ok(goal);
   assert.equal(goal.kind, n === 5 ? 'once' : n === 2 ? 'total' : 'weeks');
@@ -106,6 +133,11 @@ async function flow(n, width) {
   }
   if (n === 2) {
     assert.equal(pitch.plan.yearPath.stages.length, 6);
+    assert.equal(new Set(pitch.plan.yearPath.stages.map((s) => s.title)).size, 6);
+    assert.deepEqual(
+      pitch.plan.yearPath.stages.map((s) => s.throughMonth),
+      [2, 4, 6, 8, 10, 12],
+    );
     assert.match(pitch.plan.chosenResource.sourceUrl, /pololu/);
     await pg.waitForTimeout(800);
     await save(pg, 'reveal');
@@ -130,7 +162,16 @@ async function flow(n, width) {
     await click(pg, 'Reopen my project');
   } else {
     const times = goal.kind === 'weeks' ? goal.sessions : 1;
-    for (let j = 0; j < times; j++) await click(pg, 'Add one');
+    const log = goal.kind === 'weeks' ? 'Log a day' : 'Add one';
+    assert.equal(await pg.getByRole('button', { name: 'I did it', exact: true }).count(), 0);
+    for (let j = 0; j < times; j++) {
+      await click(pg, log);
+      const checked = (await saved(pg)).plan.companion;
+      assert.equal(checked.tallies[0].amount, j + 1);
+      assert.equal(checked.weeks.length, 1);
+      assert.equal(checked.weeks[0].outcome, 'full');
+      if (n === 0 && j === 0) await save(pg, 'walking-progress');
+    }
     await pg.reload();
     await pg
       .locator('.meter-total b')
@@ -141,7 +182,7 @@ async function flow(n, width) {
       .locator('.meter-total b')
       .getByText(/^0 \/ /)
       .waitFor();
-    await click(pg, 'Add one');
+    await click(pg, log);
     await pg.locator('.year-checkpoint-response summary').click();
     await click(pg, 'I reached it');
     await click(pg, 'I got stuck');

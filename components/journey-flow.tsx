@@ -16,7 +16,8 @@ import {
   savePitch,
   topics,
   written,
-  TIME_AFTER,
+  chosenVision,
+  budgetAfter,
   MIN_DISCOVERY,
   MAX_DISCOVERY,
   type ObjectId,
@@ -30,6 +31,7 @@ import {
   type ResourceResult,
 } from '@/lib/resources';
 import type { ResolutionPlan } from '@/lib/types';
+import { cadence } from '@/lib/goal';
 import { GoalCard } from './goal-card';
 import type { QuestionDimension } from '@/lib/quiz';
 import { Header } from './header';
@@ -40,8 +42,13 @@ const chapters: Partial<Record<QuestionDimension, string>> = {
   enjoyment: 'What draws you in',
   personal_value: 'Your reason',
   experience: 'Your starting point',
+  vision: 'Picture your year',
+  checkpoint: 'Your first month',
+  variety: 'Keep it interesting',
   horizon: 'Choose your target',
-  progress: 'What counts',
+  progress: 'What to remember',
+  support: 'Celebrate a win',
+  method: 'Make it possible',
   cue: 'Find your rhythm',
   friction: 'Spot the obstacle',
   recovery: 'Plan your comeback',
@@ -79,12 +86,13 @@ export default function JourneyFlow() {
   const heading = useRef<HTMLHeadingElement>(null);
   const w = journey?.workshop ?? fromLegacy(journey?.adaptive);
   const { position: i, turns, page, minutes, date, ready } = w;
+  const timeAt = budgetAfter(w);
   const t = turns[i];
   const resource = ready?.resource;
   const review = page === 'review',
-    time = page === 'time',
+    time = page === 'time' || (busy === 'next' && turns.length === timeAt && i === timeAt - 1 && !!minutes),
     calendar = page === 'date';
-  const number = time ? TIME_AFTER + 1 : calendar ? turns.length + 2 : i + 1 + Number(i >= TIME_AFTER);
+  const number = time ? timeAt + 1 : calendar ? turns.length + 2 : i + 1 + Number(i >= timeAt);
   const pending = t.answer && !turns[i + 1] && !ready;
   const isNew = !journey?.plan;
   const opening = !journey || editing === undefined || (!isNew && !editing);
@@ -157,6 +165,8 @@ export default function JourneyFlow() {
         {
           workshop: true,
           answers: completed,
+          ambitionFirst: next.ambitionFirst,
+          vision: chosenVision(next.turns),
           goal: chosenGoal(next.turns),
           facts: next.turns.at(-1)?.facts,
           minutesPerWeek: next.minutes,
@@ -181,12 +191,18 @@ export default function JourneyFlow() {
     advance(changeAnswer(w, value, source));
   }
   function chooseTime(value: number) {
-    if ((minutes === value || !minutes) && turns[TIME_AFTER]) {
-      save({ ...w, minutes: value, page: 'answer', position: TIME_AFTER });
+    if ((minutes === value || !minutes) && turns[timeAt]) {
+      save({ ...w, minutes: value, page: 'answer', position: timeAt });
       return;
     }
-    const prefix = turns.slice(0, TIME_AFTER);
-    advance({ turns: prefix, position: prefix.length - 1, minutes: value, page: 'answer' });
+    const prefix = turns.slice(0, timeAt);
+    advance({
+      ambitionFirst: w.ambitionFirst,
+      turns: prefix,
+      position: prefix.length - 1,
+      minutes: value,
+      page: 'answer',
+    });
   }
   function chooseDate(value: string) {
     if (!date) track('interview_complete');
@@ -195,8 +211,8 @@ export default function JourneyFlow() {
   function back() {
     if (review) save({ ...w, page: 'date' });
     else if (calendar) save({ ...w, position: turns.length - 1, page: 'answer' });
-    else if (time) save({ ...w, page: 'answer', position: TIME_AFTER - 1 });
-    else if (i === TIME_AFTER) save({ ...w, page: 'time' });
+    else if (time) save({ ...w, page: 'answer', position: timeAt - 1 });
+    else if (i === timeAt && minutes) save({ ...w, page: 'time' });
     else if (i > 0) save({ ...w, position: i - 1 });
     else router.push('/');
   }
@@ -269,8 +285,17 @@ export default function JourneyFlow() {
         ? 'A regular week, even with the laundry and the late meetings.'
         : t.reaction;
   const hasHat = t.hatIdea && (revealed === t.question || t.answer === t.hatIdea);
-  const entries = turns.slice(0, page === 'answer' ? i + 1 : time ? TIME_AFTER : turns.length);
-  const goal = chosenGoal(page === 'answer' ? turns.slice(0, i) : entries);
+  const entries = turns.slice(0, page === 'answer' ? i + 1 : time ? timeAt : turns.length);
+  const prior = page === 'answer' && !time ? turns.slice(0, i) : entries;
+  const goal = chosenGoal(prior);
+  const vision = chosenVision(prior);
+  const spark =
+    prior.findLast((a) => a.dimension === 'outcome')?.answer ?? (prior[0]?.source && prior[0].answer);
+  const why = prior.find((a) => a.dimension === 'enjoyment' || a.dimension === 'personal_value')?.answer;
+  const constraints = prior
+    .filter((a) => a.dimension === 'experience' || (vision && a.dimension === vision.prerequisite))
+    .map((a) => a.answer);
+  const draft = vision ? [!time && minutes && minutes + ' min/week', ...constraints] : [why];
   const cue = entries.find((entry) => entry.dimension === 'cue')?.answer;
   const recovery = entries.find((entry) => entry.dimension === 'recovery')?.answer;
   const props = new Set<ObjectId>();
@@ -346,8 +371,18 @@ export default function JourneyFlow() {
             <h1 tabIndex={-1} ref={heading} id="prompt">
               {question}
             </h1>
+            {w.ambitionFirst && !goal && (vision || spark) && busy !== 'plan' && (
+              <div className="goal-card sketch">
+                <Toy name={vision ? 'star' : 'heart'} />
+                <div>
+                  <span>{vision ? 'Your year' : 'Your starting idea'}</span>
+                  <strong>{vision?.title ?? spark}</strong>
+                  {draft.some(Boolean) && <small>{draft.filter(Boolean).join(' · ')}</small>}
+                </div>
+              </div>
+            )}
             {goal && busy !== 'plan' && (
-              <GoalCard goal={goal} compact={!review}>
+              <GoalCard goal={goal} vision={vision} compact={!review}>
                 {review && cue && (
                   <small>
                     <b>Your cue</b> · {cue}
@@ -382,6 +417,7 @@ export default function JourneyFlow() {
                         className="pull"
                         onClick={() =>
                           advance({
+                            ambitionFirst: w.ambitionFirst,
                             turns,
                             minutes,
                             position: turns.length - 1,
@@ -440,6 +476,7 @@ export default function JourneyFlow() {
                       <button
                         key={n}
                         type="button"
+                        disabled={!!busy}
                         onClick={() => chooseTime(n)}
                         aria-pressed={minutes === n}
                       >
@@ -509,6 +546,9 @@ export default function JourneyFlow() {
                             <span>
                               {t.targets && index === 0 && <small className="pal-pick">Pal’s pick</small>}
                               {opt}
+                              {t.targets?.[index]?.kind === 'total' && (
+                                <small className="target-cost">{cadence(t.targets[index])}</small>
+                              )}
                               {t.targets?.[index]?.kind === 'weeks' && (
                                 <small className="target-cost">
                                   {t.targets[index].minutes * t.targets[index].sessions} of {minutes} min per
@@ -526,7 +566,7 @@ export default function JourneyFlow() {
                         <Toy name="hat" /> Pull a surprise from Pal’s hat
                       </button>
                     )}
-                    {written(i) && !t.targets && (
+                    {written(i) && !t.targets && !t.visions && (
                       <details className="own" open={t.source === 'written' || undefined}>
                         <summary>
                           <Pencil size={16} /> Use my own words

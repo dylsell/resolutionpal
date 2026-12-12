@@ -2,8 +2,8 @@ import type { DiscoveryPreview, PlanClarification } from './types';
 import { normalizeResourceQuery } from './resources';
 
 export const questionDimensions = [
-  'outcome', 'horizon', 'personal_value', 'enjoyment', 'experience', 'resources', 'method',
-  'setting', 'cue', 'friction', 'recovery', 'support', 'progress', 'adaptation',
+  'outcome', 'vision', 'horizon', 'personal_value', 'enjoyment', 'experience', 'resources', 'method',
+  'setting', 'cue', 'friction', 'recovery', 'support', 'progress', 'adaptation', 'variety', 'checkpoint',
 ] as const;
 
 export type QuestionDimension = (typeof questionDimensions)[number];

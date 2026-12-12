@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { addDays, formatDate } from '@/lib/dates';
-import { goalProgress, setTally, type Goal, type Tally } from '@/lib/goal';
+import { goalProgress, type Goal, type Tally } from '@/lib/goal';
 
 export default function GoalMeter({
   goal,
@@ -16,7 +16,7 @@ export default function GoalMeter({
   start: string;
   index: number;
   busy: boolean;
-  update: (tallies: Tally[]) => void;
+  update: (week: number, amount: number) => void;
 }) {
   const habit = goal.kind === 'weeks';
   const latest = Math.min(habit ? 51 : 52, index);
@@ -26,7 +26,7 @@ export default function GoalMeter({
   const completed = goalProgress(goal, values);
   const unit = habit ? 'weeks' : goal.unit;
   const max = habit ? 7 : 1000000;
-  const log = (amount: number) => update(setTally(values, week, amount));
+  const log = (amount: number) => update(week, amount);
   return (
     <div className="goal-meter">
       <strong>{habit ? 'Weeks at your pace' : 'Your year so far'}</strong>
@@ -64,7 +64,7 @@ export default function GoalMeter({
             </button>
             {habit ? (
               <b>
-                {value} / {goal.sessions} days
+                {value} / {goal.sessions} {goal.sessions === 1 ? 'day' : 'days'}
               </b>
             ) : (
               <input
@@ -81,8 +81,8 @@ export default function GoalMeter({
                 }}
               />
             )}
-            <button type="button" disabled={value >= max} onClick={() => log(value + 1)} aria-label="Add one">
-              <Plus size={16} />
+            <button type="button" disabled={value >= max} onClick={() => log(value + 1)} className="log-unit">
+              <Plus size={16} aria-hidden="true" /> {habit ? 'Log a day' : 'Add one'}
             </button>
           </div>
         </fieldset>
@@ -95,7 +95,11 @@ export default function GoalMeter({
             : habit && value >= goal.sessions
               ? 'Week earned! Your earlier weeks are yours to keep.'
               : habit
-                ? 'Tap + once per day you met your target. Missed weeks don’t erase progress.'
+                ? value
+                  ? goal.sessions - value === 1
+                    ? 'One more day earns this week.'
+                    : goal.sessions - value + ' more days earn this week.'
+                  : 'Log each day you reached your minutes. Earlier weeks are yours to keep.'
                 : 'Log only what you completed in the selected week.'}
       </small>
     </div>
