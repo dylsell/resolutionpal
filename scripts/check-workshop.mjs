@@ -31,8 +31,9 @@ async function flow(n, width) {
   if (n <= 2) await save(pg, 'home-' + width);
   if (n === 6) {
     await pg.locator('.hero-text .magic').click();
-    await pg.locator('.own summary').click();
-    await pg.locator('.own input').fill('I would like to sketch architectural shadows in my neighborhood.');
+    await pg
+      .locator('.own textarea')
+      .fill('I would like to sketch architectural shadows in my neighborhood.');
     await pg.locator('.own button').click();
   } else await pg.locator('.topic').nth(n).click();
   const last = n === 6 ? 20 : 12;
@@ -225,8 +226,122 @@ async function flow(n, width) {
   assert.ok(!(await saved(pg))?.plan);
   await pg.close();
 }
+// Exercise an initially vague work goal, its tap-only alternative, and a
+// sentence that already contains a job, a use and a skill.
+async function career(mode) {
+  const pg = await browser.newPage({
+    viewport: { width: mode === 'taps' ? 1024 : 390, height: 860 },
+    reducedMotion: 'reduce',
+  });
+  pg.setDefaultTimeout(12000);
+  pg.on('pageerror', (e) => errors.push(String(e)));
+  pg.on('response', (r) => {
+    if (r.status() >= 400) errors.push(r.url() + ' ' + r.status());
+  });
+  await pg.goto(url + '/start');
+  await pg.locator('.demo-note').waitFor();
+  const rich = mode === 'rich';
+  const taps = mode === 'taps';
+  const tool = mode === 'tool';
+  let writtenPrompts = 0,
+    count = 0;
+  const next = async () => {
+    count++;
+    await pg.getByText('Question ' + count, { exact: true }).waitFor();
+    await pg.locator('.answer-panel').waitFor();
+    await fits(pg);
+    if (await pg.locator('.open-answer').count()) writtenPrompts++;
+  };
+  const type = async (value) => {
+    const field = pg.getByRole('textbox', { name: 'My own answer' });
+    await field.fill(value);
+    await field.press('Enter');
+  };
+  const tap = async () => pg.locator('.picks button').first().click();
+  await next();
+  if (taps) {
+    await pg.locator('.picks button').nth(1).click();
+    await next();
+    await pg.getByText('Learn a skill for my job', { exact: true }).click();
+  } else
+    await type(
+      rich
+        ? 'I teach middle school and want to learn spreadsheet formulas to find gaps in my weekly quiz results.'
+        : tool
+          ? 'I want to get better at Excel formulas for work.'
+          : 'I want a practical skill I can use at work.',
+    );
+  await next();
+  if (!rich) {
+    await pg.getByText('What kind of work do you do?').waitFor();
+    if (tool) await pg.getByText('I teach a class', { exact: true }).click();
+    else if (!taps) {
+      await save(pg, 'career-role');
+      await type('Store manager');
+    } else await tap();
+    await next();
+    if (tool) await pg.getByText('Spot gaps in weekly quiz results', { exact: true }).waitFor();
+    else await pg.getByText('Find stock discrepancies', { exact: true }).waitFor();
+    if (!taps && !tool) {
+      await pg.reload();
+      await pg.getByText('Question ' + count, { exact: true }).waitFor();
+      await click(pg, 'Back');
+      await pg.getByText('Question ' + (count - 1), { exact: true }).waitFor();
+      assert.equal(await pg.locator('.open-answer textarea').inputValue(), 'Store manager');
+      await type('I teach a class');
+      await pg.getByText('Spot gaps in weekly quiz results', { exact: true }).waitFor();
+      assert.equal(await pg.getByText('Find stock discrepancies', { exact: true }).count(), 0);
+      await save(pg, 'career-use');
+    }
+    await tap();
+    await next();
+    if (!tool) {
+      await pg.getByText('Spreadsheet formulas', { exact: true }).waitFor();
+      if (taps) await tap();
+      else await type('Excel formulas');
+      await next();
+    }
+  }
+  await pg.getByText('What difference would that make to your day?').waitFor();
+  await tap();
+  await next();
+  await pg.getByText('Picture your year').waitFor();
+  assert.equal(await pg.locator('.open-answer').count(), 0);
+  if (mode === 'mixed') await save(pg, 'career-vision');
+  await tap();
+  await next();
+  await click(pg, '30 minutes');
+  while (count < 20) {
+    await next();
+    if (await pg.locator('.dates').count()) {
+      await pg.locator('.dates button').first().click();
+      break;
+    }
+    await tap();
+  }
+  await pg.getByText('All set!', { exact: true }).waitFor();
+  assert.ok(count >= 12 && count <= 20);
+  assert.ok(5 * writtenPrompts <= 3 * count);
+  const w = (await saved(pg)).workshop;
+  assert.ok(w.guided);
+  assert.equal(w.turns.filter((t) => t.dimension === 'role').length, rich ? 0 : 1);
+  assert.equal(w.turns.filter((t) => t.dimension === 'skill').length, rich || tool ? 0 : 1);
+  if (taps) assert.ok(w.turns.every((t) => !t.source));
+  await click(pg, 'Reveal my resolution');
+  await pg.locator('.parchment').waitFor();
+  const plan = (await saved(pg)).plan;
+  assert.match(plan.resolution, /formulas/i);
+  assert.match(plan.why, taps ? /retail store/i : /teach/i);
+  assert.match(plan.firstWeek[0].detail, taps ? /stock discrepancies/i : /quiz results/i);
+  await fits(pg);
+  if (mode === 'mixed') await save(pg, 'career-pitch');
+  console.log('Career', mode, writtenPrompts + ' open prompts / ' + count, plan.resolution);
+  await pg.close();
+}
 try {
-  for (const i of [5, 6, 2, 1, 0, 3, 4]) await flow(i, [320, 390, 1366, 768, 414, 960, 360][i]);
+  for (const mode of ['mixed', 'taps', 'rich', 'tool']) await career(mode);
+  if (!process.env.CAREER_ONLY)
+    for (const i of [5, 6, 2, 1, 0, 3, 4]) await flow(i, [320, 390, 1366, 768, 414, 960, 360][i]);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

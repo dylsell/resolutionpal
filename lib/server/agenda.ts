@@ -1,3 +1,4 @@
+import { focusGap } from '../focus';
 import type { z } from 'zod';
 import { type QuestionDimension as Dimension } from '../quiz';
 import { topics, MAX_DISCOVERY, MIN_DISCOVERY, type Turn } from '../workshop';
@@ -120,10 +121,12 @@ function asked(req: Request, dimension: Dimension) {
 }
 
 function hasSubject(req: Request) {
-  return asked(req, 'outcome');
+  if (!req.guided) return asked(req, 'outcome');
+  const index = req.answers.findIndex((a) => a.dimension === 'vision');
+  return !!req.focus && !focusGap(req.focus, index < 0 ? req.answers : req.answers.slice(0, index));
 }
 function hasInterest(req: Request) {
-  return asked(req, 'enjoyment') || asked(req, 'personal_value');
+  return !!req.focus?.reason || asked(req, 'enjoyment') || asked(req, 'personal_value');
 }
 
 export function needsVision(req: Request) {
@@ -144,6 +147,7 @@ function prerequisite(req: Request) {
 
 export function needsGoal(req: Request) {
   const n = req.answers.length;
+  if (req.guided && (!req.vision || !hasSubject(req))) return false;
   if (req.goal || !req.minutesPerWeek || n >= MAX_DISCOVERY) return false;
   // Keep the last decision for the target in a long or migrated draft.
   if (n === MAX_DISCOVERY - 1) return true;
@@ -174,7 +178,7 @@ export function agenda(req: Request): Key[] {
     return [];
   }
   const available = (Object.keys(decisions) as Key[]).filter((d) => {
-    if (d === 'outcome' || asked(req, d)) return false;
+    if ((req.focus?.reason && d === 'personal_value') || d === 'outcome' || asked(req, d)) return false;
     if (d === 'recovery') return asked(req, 'friction');
     if (d === 'method') return asked(req, 'resources') || (!!req.vision && n < MIN_DISCOVERY);
     if (d === 'variety' || d === 'checkpoint') return !!req.vision && n < MIN_DISCOVERY;
@@ -330,6 +334,9 @@ export function alternative(req: Request, open: Key[]): Turn | undefined {
 }
 
 const replies: Partial<Record<Dimension, string>> = {
+  role: 'A job title or a few everyday tasks will do.',
+  skill: 'Let’s give that new skill a name.',
+  application: 'Let’s picture the first time you’ll use it.',
   outcome: 'Let’s try a few ideas on for size.',
   enjoyment: 'I want to know which part you’d look forward to.',
   personal_value: 'Let’s give this a reason to stick.',

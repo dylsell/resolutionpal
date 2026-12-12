@@ -444,6 +444,279 @@ function demo(data, format) {
   };
 }
 
+// Offline fixtures only. The live service uses structured model responses.
+function scripted(data, format) {
+  const answers = data.answers ?? [];
+  const a = answers.map((t) => t.answer);
+  const get = (dim) => answers.find((t) => t.dimension === dim)?.answer;
+  const work =
+    data.focus?.kind === 'work_skill' ||
+    a.some((t) =>
+      /(?:skill|excel|spreadsheet|pivot table).*(?:at work|job|for work)|store manager|inventory manager|teach middle school/i.test(t),
+    );
+  if (work && format === 'pal_explore') {
+    const role =
+      get('role') ?? a[0].match(/store manager|inventory manager|teach middle school/i)?.[0] ?? null;
+    const teaching = /teach/i.test(role ?? '');
+    const application =
+      get('application') ?? a[0].match(/weekly quiz results|stock discrepancies/i)?.[0] ?? null;
+    const subject =
+      get('skill') ?? a[0].match(/spreadsheet formulas|Excel(?: formulas)?|pivot tables/i)?.[0] ?? null;
+    const reason = get('personal_value') ?? null;
+    const focus = { kind: 'work_skill', role, subject, application, reason };
+    const ask = (dimension, question, options, reaction) => ({
+      focus,
+      learned: [],
+      next: {
+        dimension,
+        question,
+        options,
+        decision: dimension,
+        reaction,
+        style: 'choice',
+        prop: 'book',
+        art: [],
+        hatIdea: null,
+      },
+    });
+    if (!role)
+      return ask(
+        'role',
+        'What kind of work do you do?',
+        ['I run a retail store', 'I teach a class', 'I manage a team'],
+        'Let’s start with your day job.',
+      );
+    if (!application)
+      return ask(
+        'application',
+        'What’s one task you’d love to make easier?',
+        teaching
+          ? ['Spot gaps in weekly quiz results', 'Review attendance trends', 'Summarize class feedback']
+          : /store|inventory|retail/i.test(role)
+            ? ['Find stock discrepancies', 'Compare sales across shifts', 'Forecast weekly orders']
+            : ['Summarize weekly reports', 'Review team capacity', 'Track a budget'],
+        'Let’s pick a real task you face.',
+      );
+    if (!subject)
+      return ask(
+        'skill',
+        'Which skill would you like to use for that task?',
+        ['Spreadsheet formulas', 'Pivot tables', 'Data visualization'],
+        'You can name a tool you already use.',
+      );
+    if (!reason)
+      return ask(
+        'personal_value',
+        'What difference would that make to your day?',
+        ['Spend less time double-checking', 'Spot errors before they spread', 'Explain decisions to my team'],
+        'Let’s give your new skill a purpose.',
+      );
+    return {
+      focus,
+      learned: [],
+      next: {
+        dimension: 'vision',
+        question: 'What would you love to be able to do by next year?',
+        reaction: 'Now I can see where this could take you!',
+        visions: [
+          /quiz/i.test(application)
+            ? 'Use ' + subject + ' to decide what to reteach'
+            : /stock/i.test(application)
+              ? 'Use ' + subject + ' to catch stock errors'
+              : 'Make decisions independently with ' + subject,
+          'Build a reusable ' + subject + ' template',
+          'Teach a teammate to use ' + subject,
+        ].map((title) => ({ title: title.slice(0, 72), kind: 'milestone', prerequisite: 'none' })),
+      },
+    };
+  }
+  if (work && format === 'pal_targets') {
+    const task = data.focus.application;
+    const unit = /quiz/i.test(task)
+      ? 'quiz reports checked for learning gaps'
+      : /stock/i.test(task)
+        ? 'stock reconciliations checked by hand'
+        : (task.split(' ').slice(-2).join(' ') + ' reviews').slice(0, 46);
+    return {
+      reaction: 'There’s room to build confidence between attempts.',
+      question: 'How many would feel right?',
+      targets: [12, 6, 4].map((count) => ({
+        kind: 'total',
+        unit,
+        count,
+        minutesPerUnit: Math.min(60, data.weeklyMinutes * 3),
+      })),
+    };
+  }
+  if (work && format === 'pal_discovery') {
+    const done = !!get('recovery') && !!get('cue');
+    const prompts = {
+      experience: [
+        'What can you do with this tool today?',
+        ['I’m new to it', 'Follow an example', 'Solve simple cases on my own'],
+      ],
+      cue: [
+        'When could you try a new example?',
+        ['After lunch on Fridays', 'Before the weekly review', 'After my first coffee'],
+      ],
+      friction: [
+        'What might stop you from trying?',
+        ['The day gets busy', 'I get stuck on an error', 'I forget the steps'],
+      ],
+      recovery: [
+        'How would you restart after a busy week?',
+        ['Try one row at my next break', 'Redo a familiar example', 'Book a shorter session'],
+      ],
+    };
+    const dimension =
+      Object.keys(prompts).find((d) => d in data.openDecisions) ??
+      Object.keys(data.openDecisions)[0] ??
+      'progress';
+    const [question, options] = prompts[dimension] ?? prompts.recovery;
+    return {
+      dimension,
+      question,
+      options,
+      decision: dimension,
+      learned: [],
+      irrelevant: [],
+      unresolved: done ? null : question,
+      reaction: done ? 'Your year is taking shape!' : 'Let’s fit this into your actual week.',
+      style: 'choice',
+      prop: 'star',
+      art: [],
+      hatIdea: null,
+      resource: null,
+    };
+  }
+  if (work && format === 'resolution_plan_result') {
+    const { subject, application, role, reason } = data.focus;
+    const count = data.goal.count;
+    const use =
+      (/^(?:weekly quiz results|stock discrepancies)$/i.test(application) ? 'analyze ' : '') +
+      application.toLowerCase();
+    const minutes = Math.min(data.minutesPerWeek, 15);
+    const quiz = /quiz/i.test(application),
+      stock = /stock/i.test(application);
+    const steps = /pivot/i.test(subject)
+      ? [
+          'Enter five made-up rows with a category and an amount.',
+          'Create a pivot table with category as rows and amount as values.',
+        ]
+      : /visual/i.test(subject)
+        ? ['Make up two weeks of sample numbers.', 'Plot them side by side and mark the largest change.']
+        : quiz
+          ? [
+              'Pretend 12 students took a quiz. In A2 and A3, enter 9 and 5 correct answers for two questions.',
+              'Enter =A2/12 in B2 and fill down. Check the result against your own calculation.',
+            ]
+          : [
+              'Create two columns of sample figures. Put 12 in A2 and 9 in B2.',
+              'Enter =A2-B2 in C2. Change B2 and check the result.',
+            ];
+    const skill = subject === 'Spreadsheet formulas' ? 'spreadsheet formulas' : subject;
+    const proof = quiz
+      ? 'choose one topic to reteach'
+      : stock
+        ? 'trace one stock mismatch to its cause'
+        : 'explain one decision I would change';
+    const titles = quiz
+      ? ['Item scores', 'A class summary', 'A comparison across quizzes', 'A reteaching plan']
+      : ['A two-column check', 'An exception report', 'A comparison by category', 'A reusable review sheet'];
+    const context = /teach/i.test(role)
+      ? 'When you teach a class, one wrong answer can hide a pattern.'
+      : /retail|store/i.test(role)
+        ? 'In a retail store, one wrong stock count can change an order.'
+        : 'Your role (“' + role + '”) gives you a chance to test this right away.';
+    return {
+      scope: 'year',
+      scopeEvidence: null,
+      yearKind: 'milestone',
+      starterAccess: 'not_needed',
+      resourceEvidence: null,
+      clarification: null,
+      plan: {
+        title: quiz
+          ? 'From quiz scores to better lessons'
+          : stock
+            ? 'Catch stock errors before reordering'
+            : subject.slice(0, 65) + ' in action',
+        resolution: quiz
+          ? 'I’ll use ' +
+            skill +
+            ' to analyze ' +
+            count +
+            ' sets of quiz results this year and decide what to reteach after each one.'
+          : 'I’ll use ' +
+            skill +
+            ' to ' +
+            use +
+            ' ' +
+            count +
+            ' times this year. Each time I’ll ' +
+            proof +
+            '.',
+        why: context + ' You want to ' + reason.toLowerCase() + '.',
+        successMeasure: 'Count a result when you verify it by hand and ' + proof + ' without help.',
+        firstWeek: [
+          {
+            title: quiz ? 'Compare two quiz questions' : 'Test a small example',
+            detail: get('cue') + ', use ' + skill + ' to ' + use + ' with invented numbers.',
+            minutes,
+            kind: 'practice',
+          },
+        ],
+        firstSession: {
+          steps,
+          finishAfterMinutes: minutes,
+          doneWhen: 'You can verify one answer by hand.',
+          adjustIf: { signal: 'If the example is confusing,', change: 'Work through just the first row.' },
+        },
+        weeklyRoutine: [
+          {
+            action: 'Try a new example.',
+            frequency: get('cue'),
+            minutesPerSession: minutes,
+            sessionsPerWeek: 1,
+            minutesPerWeek: minutes,
+          },
+        ],
+        minimumVersion: 'Verify just one row by hand.',
+        obstaclePlan: 'If the week gets away from me, I’ll try one row after lunch.',
+        resourceBrief: null,
+        yearPath: {
+          stages: titles.map((title, i) => ({
+            throughMonth: 3 * (i + 1),
+            title,
+            detail: 'Use sample data to ' + use + '.',
+            check: 'After ' + Math.floor((count * (i + 1)) / 4) + ' results, can you ' + proof + '?',
+            nextAttempt: 'Test another row with a different value.',
+            adjustment: 'Start with a single comparison.',
+          })),
+        },
+        reflection: 'Which result changed a decision?',
+        encouragement: 'Keep the examples you’ll use again.',
+      },
+    };
+  }
+  if (format !== 'pal_explore') return demo(data, format);
+  const focus = {
+    kind: 'activity',
+    subject: a[1] ?? null,
+    reason: a[2] ?? null,
+    role: null,
+    application: null,
+  };
+  if (a.length >= 3)
+    return { focus, learned: [], next: { dimension: 'vision', ...demo(data, 'pal_vision') } };
+  const { learned, irrelevant, unresolved, resource, ...next } = demo(data, 'pal_discovery');
+  if (a.length === 1 && ['Work & money', 'Read or learn'].includes(a[0])) {
+    next.options.push('Learn a skill for my job');
+    next.art.push('target');
+  }
+  return { focus, learned, next };
+}
+
 createServer(async (req, res) => {
   if (req.method !== 'POST' || req.url !== '/v1/responses') return res.writeHead(404).end();
   let raw = '';
@@ -477,7 +750,7 @@ createServer(async (req, res) => {
         },
       ];
     } else {
-      const response = demo(data, body.text.format.name);
+      const response = scripted(data, body.text.format.name);
       output = [
         {
           type: 'message',

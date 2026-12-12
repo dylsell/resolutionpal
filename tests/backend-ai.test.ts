@@ -365,6 +365,25 @@ describe('bounded model generation', () => {
     expect(mock.create.mock.calls[1][0].instructions).toContain('one distinctly named project per unit');
   });
 
+  it('repairs a generic skill plan even when its numbers are correct', async () => {
+    const focus = {kind:'work_skill' as const, subject:'Excel formulas', role:'teacher', application:'quiz results', reason:'give faster feedback'};
+    const goal = {kind:'total' as const,count:12,unit:'quiz reports',minutesPerUnit:30};
+    const quiz = {answers:[{question:'Why?',answer:'I’m a teacher using Excel formulas for quiz results to give faster feedback.'}],minutesPerWeek:30,startDate:'2027-01-01'};
+    const { milestones: _milestones, maintenance: _maintenance, ...base } = coachedPlan;
+    const stages = base.yearPath.stages.map(stage => ({
+      ...stage, nextAttempt:'Analyze a new set of answers.', adjustment:'Just compare two questions.',
+    }));
+    const plan = withModelRecipe({...base, yearPath:{stages}, resolution:'I will finish 12 practical skill projects.'});
+    const envelope = {...yearlyScope,yearKind:'milestone',clarification:null,resourceEvidence:null,starterAccess:'not_needed'};
+    const improved = {...plan, resolution:'I’ll use Excel formulas to analyze 12 sets of quiz results this year.',why:'As a teacher, you want to give faster feedback.',
+      firstWeek:[{kind:'practice',title:'Analyze sample quiz results',detail:'Calculate the percentage for two questions.',minutes:15}]};
+    mock.create.mockResolvedValueOnce(success({...envelope,plan})).mockResolvedValueOnce(success({...envelope,plan:improved}));
+    const result = await makePlanResult(quiz,store(),undefined,{adaptive:true,workshop:true,focus,goal});
+    expect(result).toMatchObject({plan:{resolution:improved.resolution}});
+    expect(JSON.parse(mock.create.mock.calls[0][0].input).focus).toEqual(focus);
+    expect(mock.create.mock.calls[1][0].instructions).toContain('Name the exact skill');
+  });
+
   it('repairs a routine that quietly changes the chosen weekly commitment', async () => {
     const goal = { kind: 'weeks' as const, activity: 'Read', minutes: 10, sessions: 3, count: 42 };
     const quiz = { answers: [

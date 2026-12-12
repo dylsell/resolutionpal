@@ -1,3 +1,4 @@
+import type { Focus } from './focus';
 import { setTally, goalLabel, validGoal, validTallies, type Goal, type Tally, type Vision } from './goal';
 import type { AdaptiveJourney, AdaptiveTurn, ResolutionPlan, SavedJourney } from './types';
 import type { ResourceBrief } from './resources';
@@ -38,6 +39,7 @@ export const first: Turn = {
   reaction: 'Hi, I’m Pal! Let’s find something you’ll look forward to.',
 };
 export type Turn = AdaptiveTurn & {
+  focus?: Focus;
   facts?: import('./workshop-schema').Citation[];
   targets?: Goal[];
   visions?: Vision[];
@@ -50,6 +52,7 @@ export type Turn = AdaptiveTurn & {
 export type Ready = { ready: true; reaction: string; resource: ResourceBrief | null };
 export type TurnResponse = Ready | { ready: false; question: Turn };
 export type Workshop = {
+  guided?: true;
   ambitionFirst?: true;
   turns: Turn[];
   minutes?: number;
@@ -81,10 +84,59 @@ export type Companion = {
 };
 
 export function blank(): Workshop {
-  return { ambitionFirst: true, turns: [first], position: 0, page: 'answer' };
+  return { guided: true, ambitionFirst: true, turns: [first], position: 0, page: 'answer' };
 }
 export function written(i: number) {
   return allowsWrittenAnswer(i) || i === 12 || i === 16;
+}
+// Count every prompt that offers text, even if a suggestion is tapped.
+// Time and date are always choices. Budget against the shortest possible
+// finished interview at this point, never against a hoped-for 20 turns.
+const openDimensions = new Set([
+  'outcome',
+  'role',
+  'skill',
+  'application',
+  'enjoyment',
+  'personal_value',
+  'setting',
+  'resources',
+  'friction',
+  'method',
+]);
+export function openAt(turns: { dimension?: string }[], index: number) {
+  let used = 0;
+  for (let i = 0; i <= index; i++) {
+    const eligible = i === 0 || openDimensions.has(turns[i]?.dimension ?? '');
+    const limit = Math.floor((3 * (Math.max(MIN_DISCOVERY, i + 1) + 2)) / 5);
+    const open = eligible && used < limit;
+    if (i === index) return open;
+    if (open) used++;
+  }
+  return false;
+}
+// On explicit request, reuse the opening of a pre-3.4 draft without
+// treating its suggested targets or roadmap as personal information.
+export function deepen(state: Workshop): Workshop {
+  const next = blank();
+  const turns: Turn[] = [];
+  for (const t of state.turns) {
+    if (
+      !t.answer ||
+      turns.length >= 6 ||
+      t.dimension === 'vision' ||
+      t.dimension === 'horizon' ||
+      (t.source && !openAt(state.turns, turns.length))
+    )
+      break;
+    const { focus: _focus, facts: _facts, ...turn } = t;
+    turns.push(turn);
+  }
+  return turns.length ? { ...next, turns, position: turns.length - 1 } : next;
+}
+
+export function chosenFocus(turns: Turn[]) {
+  return turns.findLast((t) => t.focus)?.focus;
 }
 export function chosenVision(turns: Turn[]) {
   const turn = turns.find((t) => t.visions && t.answer && !t.source);
@@ -130,6 +182,7 @@ export function changeAnswer(state: Workshop, answer: string, source?: 'written'
   const budgetAt = budgetAfter({ ...state, turns: next });
   const minutes = state.ambitionFirst && i < budgetAt ? undefined : state.minutes;
   return {
+    guided: state.guided,
     ambitionFirst: state.ambitionFirst,
     turns: next,
     position: i,
@@ -160,6 +213,11 @@ export function validWorkshop(w: Workshop) {
         t.options.length > 1 &&
         t.options.every((o) => typeof o === 'string') &&
         (!t.dimension || questionDimensions.includes(t.dimension)) &&
+        (!t.focus ||
+          (['activity', 'skill', 'work_skill'].includes(t.focus.kind) &&
+            [t.focus.subject, t.focus.role, t.focus.application, t.focus.reason].every(
+              (v) => v === null || (typeof v === 'string' && v.length <= 90),
+            ))) &&
         (t.facts === undefined ||
           (Array.isArray(t.facts) &&
             t.facts.length <= 10 &&
@@ -197,7 +255,10 @@ export function validWorkshop(w: Workshop) {
           ? i === w.turns.length - 1
           : typeof t.answer === 'string' &&
             (t.source === 'written'
-              ? written(i) && isSingleLineAnswer(t.answer) && t.answer.length <= 240
+              ? (w.guided ? openAt(w.turns, i) : written(i)) &&
+                !!t.answer.trim() &&
+                isSingleLineAnswer(t.answer) &&
+                t.answer.length <= 240
               : t.options.includes(t.answer))),
     )
   )
@@ -297,6 +358,8 @@ export function requestPlan(w: Workshop, revision?: Revision) {
   return {
     workshop: true,
     answers: answers(w.turns),
+    guided: w.guided,
+    focus: chosenFocus(w.turns),
     goal: chosenGoal(w.turns),
     vision: chosenVision(w.turns),
     minutesPerWeek: w.minutes,

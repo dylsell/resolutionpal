@@ -49,7 +49,8 @@ export default function Landing() {
   }, []);
   const [prop, title, why, move] = examples[example];
   const url = resume === 'plan' ? '/plan' : '/start';
-  const label = resume === 'plan' ? 'Visit my plan' : resume ? 'Continue my resolution' : 'Make my resolution';
+  const label =
+    resume === 'plan' ? 'Visit my plan' : resume ? 'Continue my resolution' : 'Make my resolution';
   return (
     <div className="home">
       <Header resume={resume === 'plan'} />
@@ -66,7 +67,7 @@ export default function Landing() {
               you’ll <em>actually</em> love<span>.</span>
             </h1>
             <p>
-              Hi, I’m Pal! Tap through a few fun questions and I’ll build a plan for a year you can look forward
+              Hi, I’m Pal! Tell me a little about yourself and I’ll help you plan a year you can look forward
               to.
             </p>
             <Link className="magic" href={url}>
@@ -132,15 +133,15 @@ export default function Landing() {
             <h2>How it works</h2>
             <ol>
               <li>
-                <b>Find your spark</b>Try a few playful choices. You can start without a goal in mind.
+                <b>Find your spark</b>Use your own words or tap an idea. You can start without a goal in mind.
               </li>
               <li>
-                <b>Make it yours</b>I’ll ask 12 to 20 questions and build a plan around what you love, what you
-                have and the time you can spare.
+                <b>Make it yours</b>I’ll ask 12 to 20 questions and build a plan around what you love, what
+                you have and the time you can spare.
               </li>
               <li>
-                <b>Come back as you go</b>Mark real attempts, collect little rewards and adjust your next step on
-                busy weeks.
+                <b>Come back as you go</b>Mark real attempts, collect little rewards and adjust your next step
+                on busy weeks.
               </li>
             </ol>
           </div>
@@ -170,8 +171,8 @@ export default function Landing() {
           <div>
             <h2>Hi, I’m Dylan.</h2>
             <p>
-              I first made Resolution Pal on parental leave because I love a good resolution. I hope Pal helps you
-              find one that makes you look forward to the year ahead.
+              I first made Resolution Pal on parental leave because I love a good resolution. I hope Pal helps
+              you find one that makes you look forward to the year ahead.
             </p>
           </div>
           <Link href={url} className="magic">

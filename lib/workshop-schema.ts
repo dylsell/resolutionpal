@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { MAX_DISCOVERY, MIN_DISCOVERY, TIME_AFTER, objects, written } from './workshop';
+import { MAX_DISCOVERY, MIN_DISCOVERY, TIME_AFTER, objects, written, openAt } from './workshop';
 import { intakeSchema, quizAnswerSchema, nextQuestionOutputSchema } from './schemas';
-import { questionDimensions } from './quiz';
+import { focusKind, focusGap, hasEvidence } from './focus';
+import { questionDimensions, isSingleLineAnswer } from './quiz';
 import { goalLabel, validGoal, type Goal } from './goal';
 import { normalizeResourceQuery } from './resources';
 
@@ -100,17 +101,57 @@ function withSelectedGoal<T extends Parameters<typeof selectedGoal>[0]>(body: T)
         : undefined;
   return goal && validGoal(goal, body.minutesPerWeek) && label === goalLabel(goal) ? { ...body, goal } : body;
 }
+const quote = text(90).nullable();
+export const focusSchema = z
+  .object({
+    kind: z.enum(['activity', 'skill', 'work_skill']),
+    subject: quote,
+    role: quote,
+    application: quote,
+    reason: quote,
+  })
+  .strict();
+const workshopAnswer = z.union([
+  quizAnswerSchema.options[0],
+  quizAnswerSchema.options[1].extend({
+    answer: text(240).refine(isSingleLineAnswer),
+  }),
+]);
 const base = {
+  guided: z.literal(true).optional(),
+  focus: focusSchema.optional(),
   vision: visionSchema.optional(),
   goal: goalSchema.optional(),
   workshop: z.literal(true),
   requestId: z.uuid(),
-  answers: z
-    .array(quizAnswerSchema)
-    .min(1)
-    .max(MAX_DISCOVERY)
-    .refine((a) => a.every((t, i) => !('source' in t) || written(i))),
+  answers: z.array(workshopAnswer).min(1).max(MAX_DISCOVERY),
 };
+function validConversation(body: {
+  answers: z.infer<typeof workshopAnswer>[];
+  guided?: true;
+  focus?: z.infer<typeof focusSchema>;
+  vision?: unknown;
+}) {
+  const { answers, guided, focus } = body;
+  if (
+    !answers.every(
+      (t, i) => !('source' in t) || (guided ? openAt(answers, i) : written(i) && t.answer.length >= 3),
+    )
+  )
+    return false;
+  if (!guided) return !focus;
+  const at = answers.findIndex((a) => a.dimension === 'vision');
+  const before = at < 0 ? answers : answers.slice(0, at);
+  if (
+    focus &&
+    ![focus.subject, focus.role, focus.application, focus.reason].every(
+      (v) => v === null || hasEvidence(before, v),
+    )
+  )
+    return false;
+  if (at < 0) return !body.vision;
+  return !!body.vision && !!focus && focus.kind === focusKind(before, focus.kind) && !focusGap(focus, before);
+}
 export const factors = [
   'aim',
   'taste',
@@ -144,6 +185,7 @@ export const workshopQuestion = z
     minutesPerWeek: intakeSchema.shape.minutesPerWeek.optional(),
   })
   .strict()
+  .refine(validConversation)
   .refine(selectedGoal)
   .refine(
     (q) =>
@@ -173,13 +215,14 @@ export const workshopPlan = z
       .optional(),
   })
   .strict()
+  .refine(validConversation)
   .refine(selectedGoal)
   .refine(
     (q) =>
       !q.revision?.goal ||
       (q.goal?.kind === q.revision.goal.kind && validGoal(q.revision.goal, q.minutesPerWeek)),
   )
-  .refine((q) => q.answers.length >= MIN_DISCOVERY)
+  .refine((q) => q.answers.length >= MIN_DISCOVERY && (!q.guided || (!!q.goal && !!q.vision && !!q.focus)))
   .transform(withSelectedGoal);
 export const nextDiscovery = z
   .object({
@@ -205,6 +248,30 @@ export const nextDiscovery = z
       .nullable(),
   })
   .strict();
+export const exploration = z
+  .object({
+    focus: focusSchema,
+    learned: citations,
+    next: z.union([
+      nextDiscovery
+        .pick({
+          question: true,
+          options: true,
+          reaction: true,
+          decision: true,
+          prop: true,
+          art: true,
+          hatIdea: true,
+          style: true,
+        })
+        .extend({
+          dimension: z.enum(['outcome', 'role', 'skill', 'application', 'enjoyment', 'personal_value']),
+        }),
+      visionOffer.extend({ dimension: z.literal('vision') }),
+    ]),
+  })
+  .strict();
+
 export const adjustRequest = z
   .object({
     requestId: z.uuid(),

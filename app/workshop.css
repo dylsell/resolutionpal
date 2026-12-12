@@ -1817,3 +1817,49 @@ a {
   .tally input { width: 76px; }
   .tally .log-unit { font-size: 14px; padding: 0 7px; }
 }
+
+.open-answer { margin: 0 0 12px; }
+.open-answer form {
+  margin: 0 0 6px;
+  padding: 8px;
+  background: #fbfaff;
+  border: 2px solid #cabafa;
+  border-radius: 16px;
+  transition: border-color .15s;
+}
+.open-answer form:focus-within { border-color: var(--plum); box-shadow: 0 0 0 3px #eee8ff; }
+.open-answer textarea {
+  width: 100%;
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  font-size: 17px;
+  line-height: 1.35;
+  resize: vertical;
+  max-height: 10em;
+}
+.open-answer textarea:focus { outline: none; }
+.open-answer textarea::placeholder { color: #706488; opacity: 1; }
+.open-answer button { flex: none; min-width: 44px; min-height: 44px; display: grid; place-items: center; }
+.open-answer small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 650;
+}
+.tap-divider {
+  margin: 18px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--deep);
+  font-size: 14px;
+  font-weight: 850;
+}
+.tap-divider::after { content: ""; flex: 1; border-top: 1px solid var(--stroke); }

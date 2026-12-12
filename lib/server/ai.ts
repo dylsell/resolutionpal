@@ -1,6 +1,7 @@
 import OpenAI from 'openai';
 import { zodTextFormat } from 'openai/helpers/zod';
 import { z } from 'zod';
+import { mentions, type Focus } from '../focus';
 import { adjustGoal, type Goal, type Vision } from '../goal';
 import { normalizeResourceQuery } from '../resources';
 import { ADAPTIVE_MIN_ANSWERS, allowsWrittenAnswer, isDiscoveryLookupTitle, questionDimensions, QUIZ_CONVERSATION_LENGTH } from '../quiz';
@@ -89,6 +90,14 @@ function validationFailure(error: unknown) {
     'Invalid first session': 'first_session',
     'Invalid year path': 'year_path',
     'Invalid plan scope': 'plan_scope',
+    'Missing focus role': 'focus_role',
+    'Missing focus skill': 'focus_skill',
+    'Missing focus application': 'focus_application',
+    'Missing focus personal_value': 'focus_personal_value',
+    'Missing focus outcome': 'focus_outcome',
+    'Offer a vision': 'focus_ready',
+    'Unrelated vision': 'focus_vision',
+    'Ungrounded skill': 'skill_plan',
     'Invalid goal dose': 'goal_dose',
     'Invalid plan result': 'invalid_plan_result',
     'Invalid question order': 'question_order',
@@ -354,6 +363,9 @@ TIME ACCOUNTING: The entire weekly allowance is ${minutes} minutes, INCLUDING se
       if (category === 'first_session') {
         return '\nREPAIR REQUIRED: Provide two or three distinct, short firstSession steps, one observable stop test, and a different in-session signal and adjustment. Fit those instructions into the first practice action as budgeted. A time-based finish cannot exceed that action’s duration.';
       }
+      if (category === 'skill_plan') {
+        return '\nREPAIR: Name the exact skill from focus.subject in resolution. Use a concrete noun from focus.application in both resolution and the first practice. Mention the person’s role or responsibilities in why. No generic skill projects.';
+      }
       if (category === 'goal_dose') {
         return '\nREPAIR REQUIRED: Follow the supplied goal exactly. For weeks, the first weeklyRoutine row must use goal.sessions for sessionsPerWeek and goal.minutes for minutesPerSession. Use the selected annual count, leave room for missed weeks and end at month 12.';
       }
@@ -407,13 +419,14 @@ export async function makePlanResult(
   input: QuizPlanInput,
   store: QuotaStore,
   clarification?: { question: string; answer: string },
-  discovery?: { adaptive: true; preview?: DiscoveryPreview; workshop?:true; goal?:Goal; vision?:Vision; resourceHint?:string; revision?:import("../workshop").Revision },
+  discovery?: { adaptive: true; preview?: DiscoveryPreview; workshop?:true; goal?:Goal; vision?:Vision; focus?:Focus; resourceHint?:string; revision?:import("../workshop").Revision },
 ) {
   const options = planGenerationOptions(input.minutesPerWeek, store);
   const horizon = input.answers.findLast(turn => turn.dimension === 'horizon');
   const opener = input.answers[0];
   const writtenOpener = opener && 'source' in opener && opener.source === 'written';
   const adaptive = discovery?.adaptive;
+  const focus = discovery?.focus;
   const initialGoal = discovery?.revision?.goal ?? discovery?.goal;
   const goal = initialGoal && adjustGoal(initialGoal, discovery?.revision?.intent, input.minutesPerWeek, discovery?.vision);
   const series = discovery?.vision?.kind === 'series' && goal?.kind === 'total';
@@ -443,7 +456,7 @@ If resourceHint is present, use that exact public search target for the acquisit
       ? `Use yearKind practice. The first weeklyRoutine row MUST have sessionsPerWeek ${goal.sessions} and minutesPerSession ${goal.minutes}. Count a week when the planned days are met. Allow ${52 - goal.count} weeks of flexibility. Make the final test about reaching ${goal.count} qualifying weeks.`
       : 'Each unit is a completed result. Use project_series for a series of projects only. Otherwise use milestone. Make the final check about the full selected count.'}`;
   const destination = !discovery?.vision ? '' : `
-Use the selected vision as the destination. Anchor the title and first-person promise in what they want to experience and why, alongside the exact target. Show how their starting point and access affect the first move. Name the obstacle, explain how the recovery works, and distinguish an uncounted small attempt from a completed unit. ${series
+Use the selected vision as the destination. Preserve the person's actual reasons and wording from focus. For skill and work_skill, name the exact ability and a concrete keyword from focus.application in resolution. State what they will be able to do on their own, including a quality check that could fail. Use the count as evidence. In their own language connect why to their actual role or responsibilities where given, and make the first practice a specific use of the chosen application with safe example materials. Count a finished use by what the person can now do independently. Later checkpoints should demonstrate increasing ability on different examples of that real task. Never use generic skill projects, invent a job, repeat confidential details or suggest sharing work data. Anchor the title and first-person promise in what they want to experience and why, alongside the exact target. Show how their starting point and access affect the first move. Name the obstacle, explain how the recovery works, and distinguish an uncounted small attempt from a completed unit. ${series
     ? 'Use yearKind project_series. Return exactly one stage per finished work, starting with the chosen first object unless the revision changes it. Name a different specific, tangible result in each title, connected by the attraction they chose. Each stage test checks that its own work is finished. No generic steps, refinements or numbered placeholders. Respect the estimated effort and existing resources.'
     : discovery.vision.kind === 'milestone' ? 'Use yearKind milestone. Show increasing cumulative tests and the exact final total.' : ''}`;
   const schema = discovery?.workshop
@@ -457,7 +470,7 @@ Use the selected vision as the destination. Anchor the title and first-person pr
     instructions: options.instructions + yearPathInstructions + firstSessionInstructions + (discovery?.workshop ? '\n'+accessInstructions : readinessInstructions) + annualQualityInstructions +
       (adaptive ? adaptivePlanningInstructions : '') + scopeInstructions + cadenceInstructions + startingInstructions + finalInstructions + commitment + destination,
     input: {
-      ...input, ...(goal && { goal }), ...(discovery?.vision && { vision: discovery.vision }), clarification, ...(discovery?.resourceHint && {resourceHint:discovery.resourceHint}), ...(discovery?.revision && {revision:discovery.revision}),
+      ...input, ...(focus && { focus }), ...(goal && { goal }), ...(discovery?.vision && { vision: discovery.vision }), clarification, ...(discovery?.resourceHint && {resourceHint:discovery.resourceHint}), ...(discovery?.revision && {revision:discovery.revision}),
       openingAim: opener?.answer,
       firstActivity: input.answers.findLast(turn => turn.dimension === 'outcome')?.answer,
       chosenHorizon: horizon?.answer,
@@ -469,6 +482,14 @@ Use the selected vision as the destination. Anchor the title and first-person pr
       if (value.plan && !value.clarification) {
         const plan = validateCoachedPlan(value.plan, input.minutesPerWeek, adaptive);
         const yearKind = 'yearKind' in value ? value.yearKind : undefined;
+        if (focus && focus.kind !== 'activity') {
+          const attempt = plan.firstWeek.filter(task => task.kind === 'practice').map(task => task.title + ' ' + task.detail).join(' ');
+          if (!mentions(plan.resolution, focus.subject) || !mentions(plan.resolution,focus.application) ||
+              !mentions(attempt + ' ' + value.plan.firstSession.steps.join(' '), focus.application) ||
+              (focus.kind === 'work_skill' && !mentions(plan.why + ' ' + plan.resolution, focus.role))) {
+            throw new Error('Ungrounded skill');
+          }
+        }
         if (goal && (goal.kind === 'once') !== (value.scope === 'one_off')) throw new Error('Invalid plan scope');
         if (goal?.kind === 'weeks' && (goal.sessions !== plan.weeklyRoutine[0].sessionsPerWeek ||
           goal.minutes !== plan.weeklyRoutine[0].minutesPerSession)) throw new Error('Invalid goal dose');

@@ -6,6 +6,7 @@ import { QuotaStore } from '../lib/server/store';
 import { discover, pitch } from '../lib/server/workshop';
 import {
   answers,
+  chosenFocus,
   chosenVision,
   chosenGoal,
   MAX_DISCOVERY,
@@ -35,6 +36,14 @@ const cases = [
     goal: 'I have a copy of All Systems Red and want to read it but I keep reaching for my phone.',
     prefer: /phone|already|own|after dinner/i,
   },
+  {
+    goal: 'I want to learn a practical skill I can use at work.',
+    prefer: /manag|office|report|spreadsheet|data/i,
+  },
+  {
+    goal: 'I teach middle school and want to learn spreadsheet formulas to find gaps in my weekly quiz results.',
+    prefer: /spreadsheet|formula|quiz|feedback/i,
+  },
 ];
 async function main() {
   if (!process.env.OPENAI_API_KEY)
@@ -61,6 +70,8 @@ async function main() {
             workshop: true,
             answers: answers(turns),
             ambitionFirst: true,
+            guided: true,
+            focus: chosenFocus(turns),
             vision: chosenVision(turns),
             goal: chosenGoal(turns),
             facts: turns.at(-1)?.facts,
@@ -84,6 +95,8 @@ async function main() {
         {
           workshop: true,
           answers: answers(turns),
+          guided: true,
+          focus: chosenFocus(turns),
           vision: chosenVision(turns),
           goal: chosenGoal(turns),
           minutesPerWeek,

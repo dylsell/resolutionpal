@@ -9,6 +9,7 @@ import { postApi, track } from '@/lib/client';
 import {
   answers,
   changeAnswer,
+  deepen,
   chosenGoal,
   fromLegacy,
   objects,
@@ -17,6 +18,8 @@ import {
   topics,
   written,
   chosenVision,
+  chosenFocus,
+  openAt,
   budgetAfter,
   MIN_DISCOVERY,
   MAX_DISCOVERY,
@@ -32,6 +35,7 @@ import {
 } from '@/lib/resources';
 import type { ResolutionPlan } from '@/lib/types';
 import { cadence } from '@/lib/goal';
+import OpenAnswer from './open-answer';
 import { GoalCard } from './goal-card';
 import type { QuestionDimension } from '@/lib/quiz';
 import { Header } from './header';
@@ -39,6 +43,9 @@ import { Shelf, Toy } from './pal';
 
 const chapters: Partial<Record<QuestionDimension, string>> = {
   outcome: 'Find your activity',
+  role: 'Your work',
+  skill: 'Name the skill',
+  application: 'Put it to use',
   enjoyment: 'What draws you in',
   personal_value: 'Your reason',
   experience: 'Your starting point',
@@ -165,6 +172,8 @@ export default function JourneyFlow() {
         {
           workshop: true,
           answers: completed,
+          guided: next.guided,
+          focus: chosenFocus(next.turns),
           ambitionFirst: next.ambitionFirst,
           vision: chosenVision(next.turns),
           goal: chosenGoal(next.turns),
@@ -197,6 +206,7 @@ export default function JourneyFlow() {
     }
     const prefix = turns.slice(0, timeAt);
     advance({
+      guided: w.guided,
       ambitionFirst: w.ambitionFirst,
       turns: prefix,
       position: prefix.length - 1,
@@ -289,13 +299,22 @@ export default function JourneyFlow() {
   const prior = page === 'answer' && !time ? turns.slice(0, i) : entries;
   const goal = chosenGoal(prior);
   const vision = chosenVision(prior);
+  const focus = chosenFocus(time || review || calendar ? entries : turns.slice(0, i + 1));
+  const freeReply = w.guided && openAt(turns, i) && !t.visions && !t.targets;
   const spark =
-    prior.findLast((a) => a.dimension === 'outcome')?.answer ?? (prior[0]?.source && prior[0].answer);
+    focus?.subject ??
+    focus?.role ??
+    prior.findLast((a) => a.dimension === 'outcome')?.answer ??
+    (prior[0]?.source && prior[0].answer);
   const why = prior.find((a) => a.dimension === 'enjoyment' || a.dimension === 'personal_value')?.answer;
   const constraints = prior
     .filter((a) => a.dimension === 'experience' || (vision && a.dimension === vision.prerequisite))
     .map((a) => a.answer);
-  const draft = vision ? [!time && minutes && minutes + ' min/week', ...constraints] : [why];
+  const draft = vision
+    ? [!time && minutes && minutes + ' min/week', ...constraints]
+    : [...new Set([focus?.role, focus?.application, focus?.reason ?? why])].filter(
+        (value) => value !== spark,
+      );
   const cue = entries.find((entry) => entry.dimension === 'cue')?.answer;
   const recovery = entries.find((entry) => entry.dimension === 'recovery')?.answer;
   const props = new Set<ObjectId>();
@@ -371,11 +390,19 @@ export default function JourneyFlow() {
             <h1 tabIndex={-1} ref={heading} id="prompt">
               {question}
             </h1>
-            {w.ambitionFirst && !goal && (vision || spark) && busy !== 'plan' && (
+            {w.ambitionFirst && !goal && (vision || spark) && !(freeReply && i <= 2) && busy !== 'plan' && (
               <div className="goal-card sketch">
                 <Toy name={vision ? 'star' : 'heart'} />
                 <div>
-                  <span>{vision ? 'Your year' : 'Your starting idea'}</span>
+                  <span>
+                    {vision
+                      ? 'Your year'
+                      : focus?.subject && focus.kind !== 'activity'
+                        ? 'Your skill'
+                        : focus?.role && !focus.subject
+                          ? 'Your work'
+                          : 'Your starting idea'}
+                  </span>
                   <strong>{vision?.title ?? spark}</strong>
                   {draft.some(Boolean) && <small>{draft.filter(Boolean).join(' · ')}</small>}
                 </div>
@@ -383,6 +410,12 @@ export default function JourneyFlow() {
             )}
             {goal && busy !== 'plan' && (
               <GoalCard goal={goal} vision={vision} compact={!review}>
+                {review && focus && focus.kind !== 'activity' && (
+                  <small>
+                    <b>Where you’ll use it</b> ·{' '}
+                    {[focus.role, focus.subject, focus.application].filter(Boolean).join(' · ')}
+                  </small>
+                )}
                 {review && cue && (
                   <small>
                     <b>Your cue</b> · {cue}
@@ -412,11 +445,34 @@ export default function JourneyFlow() {
                     <p>
                       <strong>{minutes} minutes per week</strong> starting {formatDate(date!, true)}
                     </p>
+                    {!w.guided && (
+                      <div className="look">
+                        <b>Want a more personal goal?</b>
+                        <p>
+                          Keep your opening answers and redo the rest with short replies or taps. Your plan
+                          stays until you replace it.
+                        </p>
+                        <button
+                          type="button"
+                          className="pull"
+                          disabled={!!busy}
+                          onClick={() => {
+                            setLookup(false);
+                            setQuery(undefined);
+                            setArea('');
+                            advance(deepen(w));
+                          }}
+                        >
+                          <Toy name="hat" /> Go deeper with Pal
+                        </button>
+                      </div>
+                    )}
                     {!goal && turns.length < MAX_DISCOVERY && (
                       <button
                         className="pull"
                         onClick={() =>
                           advance({
+                            guided: w.guided,
                             ambitionFirst: w.ambitionFirst,
                             turns,
                             minutes,
@@ -518,7 +574,15 @@ export default function JourneyFlow() {
                   </div>
                 ) : (
                   <>
-                    {i === 0 && <p className="guide">12–20 quick choices. Tap to begin.</p>}
+                    {i === 0 && <p className="guide">12–20 quick questions. Type or tap to begin.</p>}
+                    {freeReply && (
+                      <OpenAnswer
+                        turn={t}
+                        busy={!!busy}
+                        submit={(value) => pick(value, 'written')}
+                        onError={setError}
+                      />
+                    )}
                     <div
                       className={'picks ' + (!i ? 'topics' : (t.style ?? 'choice'))}
                       role="group"
@@ -566,7 +630,7 @@ export default function JourneyFlow() {
                         <Toy name="hat" /> Pull a surprise from Pal’s hat
                       </button>
                     )}
-                    {written(i) && !t.targets && !t.visions && (
+                    {!w.guided && written(i) && !t.targets && !t.visions && (
                       <details className="own" open={t.source === 'written' || undefined}>
                         <summary>
                           <Pencil size={16} /> Use my own words
