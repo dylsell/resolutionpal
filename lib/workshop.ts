@@ -1,0 +1,210 @@
+import type { AdaptiveJourney, AdaptiveTurn, ResolutionPlan, SavedJourney } from './types';
+import type { ResourceBrief } from './resources';
+import { addDays, localDate } from './dates';
+import { allowsWrittenAnswer, questionDimensions, isSingleLineAnswer } from './quiz';
+
+// The time budget and calendar choice are two separate questions.
+export const MIN_DISCOVERY = 10;
+export const MAX_DISCOVERY = 18;
+export const TIME_AFTER = 3;
+export const objects = [
+  'shoe',
+  'book',
+  'paint',
+  'heart',
+  'plant',
+  'coin',
+  'gift',
+  'hat',
+  'clock',
+  'robot',
+  'target',
+  'star',
+] as const;
+export type ObjectId = (typeof objects)[number];
+export const topics = [
+  'Move more',
+  'Read or learn',
+  'Make something',
+  'Connect more',
+  'Find calm',
+  'Work & money',
+  'Surprise me',
+];
+export const first: Turn = {
+  question: 'What would you like more of in your life?',
+  options: topics,
+  reaction: 'Hi, I’m Pal! Let’s find something you’ll look forward to.',
+};
+export type Turn = AdaptiveTurn & {
+  art?: ObjectId[];
+  hatIdea?: string;
+  reaction?: string;
+  prop?: ObjectId;
+  style?: 'matchup' | 'moment' | 'choice';
+};
+export type Ready = { ready: true; reaction: string; resource: ResourceBrief | null };
+export type TurnResponse = Ready | { ready: false; question: Turn };
+export type Workshop = {
+  turns: Turn[];
+  minutes?: number;
+  date?: string;
+  ready?: Ready;
+  page: 'answer' | 'time' | 'date' | 'review';
+  position: number;
+};
+export type Revision = {
+  intent: 'idea' | 'easier' | 'bigger' | 'first';
+  title: string;
+  resolution: string;
+  start: string;
+};
+export const outcomes = ['full', 'little', 'stuck', 'change'] as const;
+export type Weekly = { day: string; outcome: (typeof outcomes)[number]; suggestion?: string };
+export type Companion = { pin?: ObjectId; accepted?: boolean; weeks?: Weekly[]; finished?: boolean };
+
+export function blank(): Workshop {
+  return { turns: [first], position: 0, page: 'answer' };
+}
+export function written(i: number) {
+  return allowsWrittenAnswer(i) || i === 12 || i === 16;
+}
+export function answers(turns: Turn[]) {
+  return turns.flatMap(({ question, answer, dimension, decision, source }) =>
+    answer ? [{ question, answer, dimension, decision, ...(source && { source }) }] : [],
+  );
+}
+export function fromLegacy(old?: AdaptiveJourney): Workshop {
+  if (!old?.turns[0]) return blank();
+  const unanswered = old.turns.findIndex((t) => !t.answer);
+  const turns = old.turns.slice(0, unanswered < 0 ? old.turns.length : unanswered + 1);
+  const position = Math.min(old.step, turns.length - 1);
+  const minutes = old.minutesPerWeek ?? undefined;
+  return { turns, position, minutes, page: !minutes && position >= TIME_AFTER ? 'time' : 'answer' };
+}
+export function changeAnswer(state: Workshop, answer: string, source?: 'written'): Workshop {
+  const { turns, position: i } = state;
+  if (answer === turns[i].answer && source === turns[i].source && (turns[i + 1] || state.ready)) {
+    return {
+      ...state,
+      position: turns[i + 1] ? i + 1 : i,
+      page: state.ready && !turns[i + 1] ? (state.date ? 'review' : 'date') : 'answer',
+    };
+  }
+  const next = [...turns.slice(0, i), { ...turns[i], answer, source }];
+  return {
+    turns: next,
+    position: i,
+    minutes: state.minutes,
+    page: !state.minutes && next.length >= TIME_AFTER ? 'time' : 'answer',
+  };
+}
+export function validWorkshop(w: Workshop) {
+  if (
+    !w ||
+    !Array.isArray(w.turns) ||
+    !w.turns.length ||
+    w.turns.length > MAX_DISCOVERY ||
+    !Number.isInteger(w.position) ||
+    !w.turns[w.position] ||
+    !['answer', 'time', 'date', 'review'].includes(w.page) ||
+    (w.minutes !== undefined && (!Number.isInteger(w.minutes) || w.minutes < 5 || w.minutes > 10080)) ||
+    (w.date !== undefined &&
+      (typeof w.date !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(w.date) || addDays(w.date, 0) !== w.date))
+  )
+    return false;
+  if (
+    !w.turns.every(
+      (t, i) =>
+        t &&
+        typeof t.question === 'string' &&
+        Array.isArray(t.options) &&
+        t.options.length > 1 &&
+        t.options.every((o) => typeof o === 'string') &&
+        (!t.dimension || questionDimensions.includes(t.dimension)) &&
+        (!t.art || (Array.isArray(t.art) && t.art.every((item) => objects.includes(item)))) &&
+        (!t.hatIdea || t.options.includes(t.hatIdea)) &&
+        (!t.prop || objects.includes(t.prop)) &&
+        (t.reaction === undefined || typeof t.reaction === 'string') &&
+        (t.answer === undefined
+          ? i === w.turns.length - 1
+          : typeof t.answer === 'string' &&
+            (t.source === 'written'
+              ? written(i) && isSingleLineAnswer(t.answer) && t.answer.length <= 240
+              : t.options.includes(t.answer))),
+    )
+  )
+    return false;
+  if (
+    w.ready &&
+    (!w.ready.ready ||
+      typeof w.ready.reaction !== 'string' ||
+      !w.minutes ||
+      answers(w.turns).length < MIN_DISCOVERY ||
+      (w.ready.resource &&
+        (typeof w.ready.resource.query !== 'string' ||
+          typeof w.ready.resource.title !== 'string' ||
+          typeof w.ready.resource.purpose !== 'string')))
+  )
+    return false;
+  return w.page === 'answer' || w.page === 'time' || (!!w.ready && (w.page === 'date' || !!w.date));
+}
+export function completedGoal(plan: ResolutionPlan) {
+  return !!(
+    plan.companion?.finished ||
+    (plan.yearPath &&
+      plan.yearProgress?.checkIns.filter((c) => c.outcome === 'met').length === plan.yearPath.stages.length)
+  );
+}
+export function weekOf(start: string, day: string) {
+  return Math.floor((Date.parse(day) - Date.parse(start)) / 604800000);
+}
+export function recordWeek(
+  plan: ResolutionPlan,
+  start: string,
+  outcome: Weekly['outcome'],
+  day = localDate(),
+): Companion {
+  const week = weekOf(start, day);
+  const weeks = plan.companion?.weeks?.filter((w) => weekOf(start, w.day) !== week) ?? [];
+  return { ...plan.companion, accepted: true, weeks: [...weeks, { day, outcome }] };
+}
+export function validCompanion(value: Companion) {
+  return (
+    value &&
+    typeof value === 'object' &&
+    (!value.pin || objects.includes(value.pin)) &&
+    (value.accepted === undefined || typeof value.accepted === 'boolean') &&
+    (value.finished === undefined || typeof value.finished === 'boolean') &&
+    (value.weeks === undefined ||
+      (Array.isArray(value.weeks) &&
+        value.weeks.every(
+          (w) =>
+            w &&
+            outcomes.includes(w.outcome) &&
+            typeof w.day === 'string' &&
+            /^\d{4}-\d\d-\d\d$/.test(w.day) &&
+            addDays(w.day, 0) === w.day &&
+            (w.suggestion === undefined || typeof w.suggestion === 'string'),
+        )))
+  );
+}
+export function requestPlan(w: Workshop, revision?: Revision) {
+  return {
+    workshop: true,
+    answers: answers(w.turns),
+    minutesPerWeek: w.minutes,
+    startDate: w.date,
+    revision,
+    requestId: crypto.randomUUID(),
+  };
+}
+export function savePitch(current: SavedJourney, w: Workshop, plan: ResolutionPlan): SavedJourney {
+  return {
+    ...current,
+    workshop: w,
+    adaptive: undefined,
+    plan: { ...plan, companion: { accepted: false } },
+    intake: { ...current.intake, goal: plan.title, startDate: w.date!, minutesPerWeek: w.minutes! },
+  };
+}

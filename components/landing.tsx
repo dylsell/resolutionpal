@@ -1,119 +1,186 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import Image from 'next/image';
+import Link from 'next/link';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import { hasQuizDraft, readJourney } from '@/lib/journey';
 import { track } from '@/lib/client';
-import { Arrow, Check, Clock, Heart, Leaf, Spark } from './icons';
+import { objects, topics, type ObjectId } from '@/lib/workshop';
 import { Header, Footer } from './header';
+import { Toy, Pal } from './pal';
+
+const examples: [ObjectId, string, string, string][] = [
+  [
+    'robot',
+    'Build six things that move',
+    'Start with a little wheeled robot. Try a different moving creation every two months, from a marble run to a hand-cranked puppet.',
+    'Saturday, 20 min · Fit the wheels and test a straight roll.',
+  ],
+  [
+    'book',
+    'Find twelve stories I can’t put down',
+    'Try a different short, witty sci-fi story each month. Start with All Systems Red by Martha Wells.',
+    'After dinner, 10 min · Read a sample and see if the narrator makes you laugh.',
+  ],
+  [
+    'heart',
+    'Turn old photos into family stories',
+    'Once a month, call someone about a favorite family picture. Save one memory in their words, with their permission.',
+    'Sunday, 5 min · Send one photo and ask “What happened just after this?”',
+  ],
+];
 
 export default function Landing() {
   const [resume, setResume] = useState<'draft' | 'plan' | null>(null);
-
+  const [example, show] = useState(0);
   useEffect(() => {
     try {
       const saved = readJourney();
       if (saved?.plan) setResume('plan');
       else if (hasQuizDraft(saved)) setResume('draft');
-    } catch { /* A fresh start remains available. */ }
-    try {
       if (!sessionStorage.getItem('resolutionpal.visited')) {
         track('visit');
         sessionStorage.setItem('resolutionpal.visited', '1');
       }
-    } catch { track('visit'); }
+    } catch {
+      /* Browsers can deny storage. */
+    }
   }, []);
-
-  const destination = resume === 'plan' ? '/plan' : '/start';
-  const buttonLabel = resume === 'plan' ? 'View my plan' : resume === 'draft' ? 'Continue my plan' : 'Make my plan';
-
-  return <>
-    <Header />
-    <main id="main-content" className="landing-page">
-      <section className="hero section-container">
-        <div className="hero-copy">
-          <div className="eyebrow hero-eyebrow"><Spark size={15} /> BIG HOPES. SMALL, DOABLE STEPS.</div>
-          <h1>A resolution<br />that fits your<br /><span className="highlight-word">real life<svg viewBox="0 0 350 20" preserveAspectRatio="none" aria-hidden="true"><path d="M5 13Q165-3 343 10M24 18Q170 4 322 16" /></svg></span><span className="hero-period">.</span></h1>
-          <p className="hero-description">You don’t need to become a whole new person.<br className="desktop-break" /> Just take the next step toward something that matters.</p>
-          <div className="hero-action">
-            <Link className="button button-primary" href={destination}>{buttonLabel} <Arrow /></Link>
-            <p><Clock size={15} /> Free. No signup. Typing is optional.</p>
+  const [prop, title, why, move] = examples[example];
+  const url = resume === 'plan' ? '/plan' : '/start';
+  const label = resume === 'plan' ? 'Visit my plan' : resume ? 'Continue my resolution' : 'Make my resolution';
+  return (
+    <div className="home">
+      <Header resume={resume === 'plan'} />
+      <main id="main-content">
+        <section className="welcome">
+          <div className="hero-text">
+            <span className="hello">
+              <Sparkles size={17} fill="currentColor" />
+              Meet your goal buddy
+            </span>
+            <h1>
+              Make a resolution
+              <br />
+              you’ll <em>actually</em> love<span>.</span>
+            </h1>
+            <p>
+              Hi, I’m Pal! Tap through a few fun questions and I’ll build a plan for a year you can look forward
+              to.
+            </p>
+            <Link className="magic" href={url}>
+              {label}
+              <ArrowRight strokeWidth={2.6} />
+            </Link>
+            <div className="perks">
+              {['Free', 'No signup', 'Typing optional'].map((t) => (
+                <span key={t}>
+                  <Check size={16} strokeWidth={3.5} />
+                  {t}
+                </span>
+              ))}
+            </div>
           </div>
-          <div className="hero-small-note"><Spark className="tiny-star" size={17} /> A fresh start doesn’t need a new year.</div>
-        </div>
-
-        <div className="pal-hero-art">
-          <div className="pal-scene">
-            <div className="pal-stage" aria-hidden="true" />
-            <div className="pal-sun" aria-hidden="true"><Spark size={42} /></div>
-            <div className="pal-speech"><span>Hi, I’m Pal.</span><strong>Big hat.<br />Small, doable steps.</strong><Heart size={17} /></div>
-            <Image className="hero-pal" src="/pal.png" alt="Pal, your cheerful planning friend in a big top hat, with a pen and a scroll" width={350} height={350} sizes="(max-width: 760px) 228px, (max-width: 1050px) 300px, 350px" priority />
-            <span className="pal-caption">Your fresh-start friend.</span>
+          <div className="desk-scene">
+            <div className="sun" />
+            <svg viewBox="0 0 620 455" className="trail" aria-hidden="true">
+              <path
+                d="M75 264C-46 231 26 64 85 112S10 176 77 75Q103 38 167 53M470 58Q552 29 548 98T604 173"
+                fill="none"
+                stroke="#d6b48d"
+                strokeWidth="2.4"
+                strokeDasharray="7 9"
+                strokeLinecap="round"
+              />
+              <g fill="#8862eb">
+                <path d="M146 52l41-13-13 37-9-16z" />
+                <path d="M165 60l22-21-17 24-4 9z" fill="#5536b2" />
+              </g>
+              <path
+                d="M493 39l9-22m4 31 19-15m-13 29 22-3"
+                stroke="#fd826b"
+                strokeWidth="7"
+                strokeLinecap="round"
+              />
+            </svg>
+            <Image
+              src="/desk.webp"
+              alt="Pal in a top hat, ready to sketch out a plan at his desk"
+              width={1536}
+              height={1024}
+              priority
+              unoptimized
+            />
           </div>
-          <div className="pal-example-card">
-            <div className="pal-example-top"><span><Leaf size={17} /> A LITTLE LOOK AHEAD</span><span className="pal-example-label">Example plan</span></div>
-            <h2>Make time<br /><span>for good sci-fi.</span></h2>
-            <div className="pal-example-week"><strong>MY FIRST WEEK</strong><span>Two 10-minute reads</span></div>
-            <ul>
-              <li><span className="pal-example-check"><Check size={13} /></span><span>Start with <em>All Systems Red</em> for quick, wry sci-fi</span></li>
-              <li><span className="pal-example-check"><Check size={13} /></span><span>Read a little after the dishes, twice</span><small>20m</small></li>
-            </ul>
-            <div className="pal-example-kindness"><Heart size={17} /> If I want to know what happens next, keep reading.</div>
+        </section>
+        {!resume && (
+          <section className="starters" aria-labelledby="topic-title">
+            <h2 id="topic-title">Or pick a starting point</h2>
+            <div className="starter-grid">
+              {topics.slice(0, 6).map((t, i) => (
+                <Link href={'/start?topic=' + i} key={t} className={'topic tone-' + i}>
+                  <Toy name={objects[i]} />
+                  {t}
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+        <section id="how-it-works" className="explain">
+          <div>
+            <h2>How it works</h2>
+            <ol>
+              <li>
+                <b>Find your spark</b>Try a few playful choices. You can start without a goal in mind.
+              </li>
+              <li>
+                <b>Make it yours</b>I’ll ask 12 to 20 questions and build a plan around what you love, what you
+                have and the time you can spare.
+              </li>
+              <li>
+                <b>Come back as you go</b>Mark real attempts, collect little rewards and adjust your next step on
+                busy weeks.
+              </li>
+            </ol>
           </div>
-          <div className="pal-progress-seal"><Spark size={19} /><span>A little<br />progress is</span><strong>a big deal.</strong></div>
-        </div>
-      </section>
-
-      <div className="promise-strip">
-        <div><Check size={18} /> Made around your life</div><Spark className="strip-spark" size={15} />
-        <div><Check size={18} /> A gentle nudge, not a guilt trip</div><Spark className="strip-spark" size={15} />
-        <div><Check size={18} /> Yours to keep</div>
-      </div>
-
-      <section className="how-section section-container" id="how-it-works">
-        <div className="section-heading">
-          <span className="eyebrow">FROM “SOMEDAY” TO YOUR NEXT STEP</span>
-          <h2>A little reflection.<br />A real way forward.</h2>
-          <p>Bring a big dream, a quiet hope, or that thing<br className="desktop-break" /> you keep meaning to start. We’ll take it from there.</p>
-        </div>
-        <div className="how-grid">
-          <article className="how-card how-card-lilac"><div className="step-number"><span>01</span><Heart size={28} /></div><h3>Find your thing.</h3><p>Pick what you’d like to make more room for. If you’re unsure, Pal can help you find a direction.</p><span className="how-card-note">Start with what matters.</span></article>
-          <article className="how-card how-card-yellow"><div className="step-number"><span>02</span><Clock size={28} /></div><h3>Make it fit.</h3><p>Tap an answer or add a sentence at a few points. Pal uses what you share to decide what to ask next.</p><span className="how-card-note">Your actual, everyday life.</span></article>
-          <article className="how-card how-card-mint"><div className="step-number"><span>03</span><Leaf size={28} /></div><h3>Start small. Keep going.</h3><p>Get a first step, a smaller version for hard weeks, and a way to adjust through the year.</p><span className="how-card-note">A plan with room to be human.</span></article>
-        </div>
-      </section>
-
-      <section className="possibilities section-container">
-        <div><span className="eyebrow">WHATEVER YOUR “SOMETHING” IS</span><h2>It doesn’t have<br />to change everything.</h2><p>It just has to mean something to you.</p></div>
-        <div className="goal-cloud">
-          <span className="goal-pill pill-lilac">Move a little more <Arrow size={18} /></span>
-          <span className="goal-pill pill-coral">Call my people <Heart size={20} /></span>
-          <span className="goal-pill pill-yellow">Make something <Spark size={20} /></span>
-          <span className="goal-pill pill-white">Learn for the fun of it <span aria-hidden="true">✎</span></span>
-          <span className="goal-pill pill-green">Find a little calm <Leaf size={20} /></span>
-          <span className="goal-pill pill-white">Start that thing <Arrow size={18} /></span>
-        </div>
-      </section>
-
-      <section className="origin section-container">
-        <div className="origin-inner">
-          <div className="pal-portrait"><Image src="/pal.png" alt="Pal, a little character with a big hat and a plan" width={150} height={150} /></div>
-          <div><span className="eyebrow">A SMALL PROJECT WITH A SOFT SPOT FOR FRESH STARTS</span><h2>Hi, I’m Dylan. I love a good resolution.</h2><p>I first built Resolution Pal during parental leave, as a little experiment in helping big intentions become real plans. This is its fresh start. I hope it helps with yours.</p><span className="origin-signature">Made with curiosity, and a little optimism.</span></div>
-          <Spark className="origin-spark" size={50} />
-        </div>
-      </section>
-
-      <section className="last-cta section-container">
-        <div className="last-cta-panel">
-          <div className="last-cta-flower" aria-hidden="true"><Spark size={35} /></div>
-          <span className="eyebrow">YOU DON’T HAVE TO DO IT ALL TODAY</span>
-          <h2>Your next chapter<br />can start small.</h2>
-          <Link className="button button-primary" href={destination}>{resume ? buttonLabel : 'Let’s make a plan'} <Arrow /></Link>
-          <p>No perfect timing required. Your Pal is ready when you are.</p>
-        </div>
-      </section>
-    </main>
-    <Footer />
-  </>;
+          <div className="sample">
+            <div className="sample-tools">
+              <span>Example plan</span>
+              <button
+                aria-label="Previous example"
+                onClick={() => show((example + examples.length - 1) % examples.length)}
+              >
+                <ChevronLeft />
+              </button>
+              <button aria-label="Next example" onClick={() => show((example + 1) % examples.length)}>
+                <ChevronRight />
+              </button>
+            </div>
+            <article key={title} aria-live="polite">
+              <Toy name={prop} />
+              <h3>{title}</h3>
+              <p>{why}</p>
+              <strong>{move}</strong>
+            </article>
+          </div>
+        </section>
+        <aside className="origin">
+          <Pal mood="cheer" />
+          <div>
+            <h2>Hi, I’m Dylan.</h2>
+            <p>
+              I first made Resolution Pal on parental leave because I love a good resolution. I hope Pal helps you
+              find one that makes you look forward to the year ahead.
+            </p>
+          </div>
+          <Link href={url} className="magic">
+            {resume ? label : 'Let’s go'}
+            <ArrowRight />
+          </Link>
+        </aside>
+      </main>
+      <Footer />
+    </div>
+  );
 }

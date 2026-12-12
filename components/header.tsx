@@ -1,7 +1,53 @@
 import Link from 'next/link';
-import Image from 'next/image';
-export function Header({ minimal = false }: { minimal?: boolean }) {
-  return <header className="site-header"><div className="header-inner"><Link href="/" className="wordmark" aria-label="Resolution Pal home"><span className="brand-mascot"><Image loading="eager" src="/pal.png" alt="" width={64} height={64} /></span>resolution<span className="brand-pal">pal</span><span className="brand-dot">.</span></Link>{minimal ? <span className="header-note">A little courage. A little company.</span> : <nav aria-label="Main navigation"><a href="/#how-it-works" className="nav-link">How it works</a><Link href="/start" className="button button-small button-outline">Make my plan <ArrowIcon /></Link></nav>}</div></header>;
+import { ArrowUpRight, BookOpen, CircleHelp } from 'lucide-react';
+import { Toy } from './pal';
+export function Header({ minimal = false, resume = false }: { minimal?: boolean; resume?: boolean }) {
+  return (
+    <header className="mast no-print">
+      <div className="mast-inner">
+        <Link href="/" className="signature" aria-label="Resolution Pal home">
+          <Toy name="hat" />
+          Resolution<span>Pal</span>
+        </Link>
+        {minimal ? (
+          <Link href="/privacy" className="privacy-link">
+            Privacy
+          </Link>
+        ) : (
+          <nav aria-label="Main navigation">
+            <a href="#how-it-works" className="how-link">
+              <CircleHelp size={18} />
+              How it works
+            </a>
+            <Link href={resume ? '/plan' : '/start'} className="mast-action">
+              {resume ? (
+                <>
+                  <BookOpen size={18} />
+                  My plan
+                </>
+              ) : (
+                <>
+                  Get started <ArrowUpRight size={18} strokeWidth={2.6} />
+                </>
+              )}
+            </Link>
+          </nav>
+        )}
+      </div>
+    </header>
+  );
 }
-function ArrowIcon() { return <span aria-hidden="true">↗</span>; }
-export function Footer() { return <footer className="site-footer"><Link href="/" className="footer-brand">resolutionpal.</Link><p>A little ambition. A little kindness. A plan that’s yours.</p><div><Link href="/privacy">Privacy</Link><span>Made by Dylan</span></div></footer>; }
+export function Footer() {
+  return (
+    <footer className="site-footer">
+      <Link href="/" className="footer-brand">
+        Resolution Pal
+      </Link>
+      <p>Made for fresh starts, any day of the year.</p>
+      <div>
+        <Link href="/privacy">Privacy</Link>
+        <span>Made by Dylan</span>
+      </div>
+    </footer>
+  );
+}

@@ -27,6 +27,9 @@ export function planAsText(plan: ResolutionPlan, intake: Intake): string {
     ...(!plan.chosenResource && plan.resourceBrief ? [
       `RESOURCE TO FIND\n${plan.resourceBrief.title}\n${plan.resourceBrief.purpose}\nSearch: ${plan.resourceBrief.query}`,
     ] : []),
+    ...(plan.companion?.weeks?.length ? ['MY CHECK-INS\n' + plan.companion.weeks.map(w=>
+      w.day+' · '+({full:'Tried it',little:'Tried a smaller step',stuck:'Got stuck',change:'Change approach'})[w.outcome]+(w.suggestion?' · '+w.suggestion:'')).join('\n')] : []),
+    ...(plan.companion?.finished ? ['Project finished'] : []),
     `MY FIRST WEEK\n${firstWeek}`,
     `WHY IT MATTERS\n${plan.why}`, `WHAT SUCCESS LOOKS LIKE\n${plan.successMeasure}`,
     `${finite ? 'HOW TO FINISH' : 'MY WEEKLY RHYTHM'}\n${plan.weeklyRoutine.map(a => `${a.action}\n${a.frequency} · ${a.minutesPerWeek} ${finite ? 'min' : 'min/week'}`).join('\n\n')}`,

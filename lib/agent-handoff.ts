@@ -1,3 +1,4 @@
+import { completedGoal } from './workshop';
 import { buildReminderSchedule, type ReminderPreferences } from './calendar';
 import { planAsText } from './export';
 import type { Intake, ResolutionPlan } from './types';
@@ -10,10 +11,13 @@ export function planAsAgentHandoff(
 ) {
   const schedule = buildReminderSchedule(plan, intake, preferences, now);
   const finite = plan.yearPath === null;
+  const finished=completedGoal(plan);
   const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const planText = planAsText(plan, intake);
   const longestFence = (planText.match(/~+/g) ?? []).reduce((max, run) => Math.max(max, run.length), 2);
   const fence = '~'.repeat(longestFence + 1);
+
+  if(finished)return ['# My Resolution Pal retrospective','This goal is complete. Review what worked with me. Do not schedule new reminders.',fence,planText,fence].join('\n\n')+'\n';
 
   return [
     '# Help me follow through on my Resolution Pal plan',

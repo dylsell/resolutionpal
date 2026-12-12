@@ -1,6 +1,8 @@
 # Resolution Pal
 
-Turn one meaningful resolution into a realistic first week and, for an ongoing goal, an adjustable path for the whole year. Pal adapts to each answer and offers a preview when it has enough to make a recommendation. Tap an answer or use your own words when useful. The saved plan puts the next action first and helps visitors decide what to do after a checkpoint. Plans include a walkthrough of the first practice session, a way to find a missing resource, calendar reminders, and a Markdown handoff. No account is required.
+Pal guides you through 12–20 playful, adaptive questions, then pitches a personal resolution with a first session, a way to find what you need, and a path through the year. Revise the pitch, earn pins and check in on this device. Calendar reminders and a Markdown handoff are included. No account is required.
+
+See [Pal’s workshop](docs/workshop.md) for the new experience, local demo, and verification steps.
 
 The 2026 rebuild is live at [resolutionpal.com](https://resolutionpal.com). It uses Next.js, TypeScript, React, Tailwind, and the OpenAI Responses API. Production deploys from `rebuild-2026` to a dedicated Render Node service. The original Flask implementation remains in Git history, and its replaced service is suspended.
 
@@ -38,6 +40,8 @@ npm run start -- --port 3007
 | `POST /api/question` | Use the quiz answers so far to generate the next multiple-choice question. |
 | `POST /api/followups` | Support the previous interview for clients still open during deployment. |
 | `POST /api/plan` | Validate completed answers and return a structured plan. |
+| `POST /api/adjust` | Rethink a current challenge on request. |
+| `POST /api/resources` | Find cited resources using a public query and optional area. |
 | `POST /api/events` | Record an allowlisted aggregate event without goal text. |
 | `GET /api/health` | Check readiness without an AI request. |
 

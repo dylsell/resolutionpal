@@ -1,0 +1,36 @@
+# Pal’s workshop
+
+## Interview and release behavior
+
+A topic on the home page is answer one. The visitor answers ten to eighteen discovery questions, makes an explicit weekly time choice after discovery answer three and picks a start date at the end. This makes twelve to twenty questions. The review, optional search, reveal, revisions and weekly reports are separate actions. The plan endpoint requires a complete plan in this mode. It cannot ask a twenty-first question.
+
+The browser posts the selected answers and short decision notes with `workshop: true`. Pal checks cited answer fragments for the factors that affect an achievable first session and an appealing year. A missing factor or material uncertainty extends the interview within its limit. Pal can offer a surprise on a creative decision. The surprise does not add an interview turn. The same engine handles all goal categories. Pal’s poses, props and pins are static artwork.
+
+Older clients retain their existing API contracts. The new client resumes older adaptive drafts, keeps their answered turns and asks for the missing commitments. The original browser storage key is unchanged. Progress, awarded pins and weekly history are local. The model receives current challenge details only on an explicit request for coaching. Search receives only the public query and optional area. See the privacy page for disclosures.
+
+## Reproducible checks
+
+Use Node 24 and run `npm ci`, `npm run typecheck`, `npm test` and `npm run build`. For browser verification without a funded account, start the loopback sample provider in a separate terminal with `node scripts/sample-provider.mjs`. In a fresh shell run the following commands.
+
+```sh
+export PAL_SAMPLE=1
+export OPENAI_BASE_URL=http://127.0.0.1:3049/v1
+export OPENAI_API_KEY=offline-test-only
+export RATE_LIMIT_SECRET="$(openssl rand -hex 32)"
+export APP_ORIGIN=http://localhost:3000
+export DATA_DIR="$(mktemp -d)"
+npm run build
+npm run start -- --port 3000
+```
+
+Run `node scripts/check-workshop.mjs` in a third terminal. Set `CHROMIUM` to a Chromium executable if it is outside `/usr/bin/chromium`. The runner requires a demo banner. It uses a fresh browser context per journey, clicks through each goal, exercises the long interview with synthetic extra questions and checks mobile sizing, changes, recovery, exports, clearing and progress. Screenshots and the sample PDF are in `test-results/workshop`.
+
+The sample provider serves scripted examples. It cannot personalize arbitrary written answers, run a web search or evaluate the quality of live suggestions. Keep all sample variables and the test database out of release builds. Running `npm run build` in a clean shell without the sample settings restores the release build.
+
+## Live checks and deployment
+
+In a clean checkout with a privately configured OpenAI key in `.env.local`, run `node --env-file=.env.local --import=tsx scripts/smoke-workshop.ts`. Append a scenario number from 1 to 9 for one run. This spends provider credit and uses a separate temporary quota database with a $1 ceiling per run. Inspect the actual answers and recommendations, especially the two reading cases and the maker’s schedule. Check the first project, real constraints, cue, time allowance, instruction quality and the range of the year’s activities. Check a sourced item by opening the provider page in a real end-to-end walkthrough. Also try an unfamiliar goal with a short written answer.
+
+Deploy only the verified revision through the existing Render service on `rebuild-2026`. Follow [the release runbook](release-runbook.md). Retain the persistent disk and existing budget settings. Verify the deployed commit, readiness, domain redirects, a complete journey and aggregate metrics. Roll back to the prior verified Node release if needed.
+
+The reporting script lists aggregate interview completion, generated plans, accepted pitches, revisions, attempts, check-ins, returns, adjustments and stage completions. Counts describe events. They cannot identify visitors or establish cohort retention.

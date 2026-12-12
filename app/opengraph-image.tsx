@@ -11,8 +11,8 @@ export default async function Image() {
   return new ImageResponse(
     <div style={{ width: '100%', height: '100%', background: '#fff9ee', color: '#29263f', display: 'flex', padding: '54px 64px', fontFamily: 'sans-serif', position: 'relative' }}>
       <div style={{ display: 'flex', flexDirection: 'column', width: 650 }}>
-        <div style={{ display: 'flex', fontSize: 31, fontWeight: 700, color: '#b93648' }}>resolutionpal.</div>
-        <div style={{ display: 'flex', fontSize: 76, lineHeight: 1.04, letterSpacing: -4, marginTop: 42, maxWidth: 620 }}>Big hopes. A doable plan. A Pal by your side.</div>
+        <div style={{ display: 'flex', fontSize: 31, fontWeight: 700, color: '#7145de' }}>ResolutionPal</div>
+        <div style={{ display: 'flex', fontSize: 76, lineHeight: 1.04, letterSpacing: -4, marginTop: 42, maxWidth: 620 }}>Make a resolution you’ll actually love.</div>
         <div style={{ display: 'flex', marginTop: 27, fontSize: 24, color: '#656171', maxWidth: 570 }}>A resolution that fits your real life.</div>
         <div style={{ display: 'flex', marginTop: 'auto', gap: 12, fontSize: 19 }}>
           <span style={{ padding: '12px 20px', background: '#d6c2ff', borderRadius: 30 }}>Your first week + year ahead</span>

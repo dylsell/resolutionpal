@@ -51,6 +51,7 @@ export type ResolutionPlan = {
   why: string;
   successMeasure: string;
   firstWeek: { title: string; detail: string; minutes: number; kind?: 'acquire' | 'prepare' | 'practice' }[];
+  companion?: import("./workshop").Companion;
   firstWeekProgress?: FirstWeekProgress;
   weeklyRoutine: { action: string; frequency: string; minutesPerWeek: number }[];
   minimumVersion: string;
@@ -104,13 +105,14 @@ export type SavedJourney = {
   answers: Record<string, string>;
   plan: ResolutionPlan | null;
   adaptive?: AdaptiveJourney;
+  workshop?: import("./workshop").Workshop;
 };
 
 export type ApiError = { error: string; code: string; retryAfter?: number };
 
 export const funnelEvents = [
   'visit', 'start', 'interview_complete', 'plan_complete', 'copy', 'print', 'share', 'clear',
-  'first_step_done', 'first_practice_attempted', 'first_practice_week_one', 'smaller_attempted',
+  'first_step_done', 'first_practice_attempted', 'first_practice_week_one', 'smaller_attempted', 'pitch_accepted', 'pitch_changed', 'week_checked', 'week_attempt', 'week_little', 'week_return', 'stage_met', 'week_adjusted',
 ] as const;
 
 export type FunnelEvent = (typeof funnelEvents)[number];

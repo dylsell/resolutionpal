@@ -2,13 +2,14 @@ import { DatabaseSync } from 'node:sqlite';
 import { chmodSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { QUIZ_CONVERSATION_LENGTH } from '../quiz';
+import { MAX_DISCOVERY } from '../workshop';
 import { ServiceError } from './errors';
 
 export const MICROS_PER_USD = 1_000_000;
-export type RequestKind = 'followups' | 'plan' | 'resource_lookup';
+export type RequestKind = 'followups' | 'plan' | 'resource_lookup' | 'adjustment';
 const requestLimits: Record<RequestKind, { browser: number; ip: number }> = {
-  followups: { browser: 3 * (QUIZ_CONVERSATION_LENGTH - 1), ip: 200 },
+  followups: { browser: 3 * MAX_DISCOVERY, ip: 200 },
+  adjustment: { browser: 4, ip: 80 },
   plan: { browser: 5, ip: 100 },
   resource_lookup: { browser: 3, ip: 30 },
 };

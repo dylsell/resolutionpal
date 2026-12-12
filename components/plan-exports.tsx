@@ -1,3 +1,4 @@
+import { completedGoal } from '@/lib/workshop';
 import { useState } from 'react';
 import { planAsAgentHandoff } from '@/lib/agent-handoff';
 import { buildReminderSchedule, calendarAsIcs } from '@/lib/calendar';
@@ -28,6 +29,7 @@ export default function PlanExports({ plan, intake }: { plan: ResolutionPlan; in
   const [includeWeekly, setIncludeWeekly] = useState(false);
   const finite = plan.yearPath === null;
   const annual = Boolean(plan.yearPath);
+  const finished=completedGoal(plan);
   const preferences = { weekday, time: selectedTime || suggestedTime, includeWeekly: annual ? includeWeekly : undefined };
   const timeLabel = timeFormat.format(new Date(`2000-01-01T${preferences.time}:00Z`));
   const now = new Date();
@@ -57,7 +59,7 @@ export default function PlanExports({ plan, intake }: { plan: ResolutionPlan; in
   return (
     <section className="plan-exports no-print" aria-labelledby="plan-exports-title">
       <h2 id="plan-exports-title">Keep your plan on track</h2>
-      <p>{finite
+      <p>{finished?'Your plan is complete. Keep a copy for your next adventure.':finite
         ? 'Add a kickoff to your calendar, or give an agent your plan to help you finish.'
         : annual
           ? 'Put your year’s checkpoints on your calendar, or give an agent your plan and schedule.'
@@ -98,8 +100,8 @@ export default function PlanExports({ plan, intake }: { plan: ResolutionPlan; in
         {reviews.length > 0 && (
           <p><strong>{annual ? 'Next all-day checkpoint' : 'Next all-day review'}</strong> {formatDate(reviews[0].date, true)} · {reviews.length} in total</p>
         )}
-        {finite && !kickoff && <p>Your kickoff date has passed. You can still share the agent handoff.</p>}
-        {!finite && !planYearIsOpen && <p>No reminders remain in this plan’s first year. The agent handoff is still available.</p>}
+        {!finished && finite && !kickoff && <p>Your kickoff date has passed. You can still share the agent handoff.</p>}
+        {!finished && !finite && !planYearIsOpen && <p>No reminders remain in this plan’s first year. The agent handoff is still available.</p>}
       </div>
       <div className="plan-export-actions">
         {hasCalendarDates && <button className="button plan-export-calendar" type="button" onClick={downloadCalendar}>Download calendar (.ics)</button>}

@@ -1,3 +1,4 @@
+import { completedGoal } from './workshop';
 import { localDate } from './dates';
 import type { Intake, ResolutionPlan } from './types';
 
@@ -61,6 +62,9 @@ export function buildReminderSchedule(
   const start = parseCalendarDay(intake.startDate);
   const today = parseCalendarDay(localDate(now));
   const kickoff = start >= today ? dateKey(start) : null;
+  if (completedGoal(plan)) {
+    return { endDate: today < start ? dateKey(start) : dateKey(today), weekly:null,kickoff:null,reviews:[] };
+  }
   if (plan.yearPath === null) {
     return { endDate: dateKey(shiftDay(start, 1)), weekly: null, kickoff, reviews: [] };
   }

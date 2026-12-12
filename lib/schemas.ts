@@ -27,7 +27,7 @@ export const followupRequestSchema = z.object({ intake: intakeSchema, requestId:
 const questionContext = {
   question: text(180), dimension: z.enum(questionDimensions).optional(), decision: text(180).optional(),
 };
-const quizAnswerSchema = z.union([
+export const quizAnswerSchema = z.union([
   z.object({ ...questionContext, answer: text(100) }).strict(),
   z.object({
     ...questionContext,

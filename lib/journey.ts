@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { validWorkshop, validCompanion } from './workshop';
 import { localDate } from './dates';
 import { normalizeResourceQuery, safeResourceUrl } from './resources';
 import { ADAPTIVE_MIN_ANSWERS, allowsWrittenAnswer, isDiscoveryPreview, isPlanClarification, isResolvedPlanClarification, isSingleLineAnswer, questionDimensions, LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH, QUIZ_PREVIEW_STEP, WRITTEN_ANSWER_LIMIT, WRITTEN_ANSWER_MIN_LENGTH } from './quiz';
@@ -18,7 +19,7 @@ export function newJourney(): SavedJourney {
   };
 }
 export function hasQuizDraft(journey: SavedJourney | null) {
-  return Boolean(journey?.adaptive?.turns[0]?.answer);
+  return Boolean(journey?.workshop?.turns[0]?.answer || journey?.adaptive?.turns[0]?.answer);
 }
 
 function isDate(value: unknown): value is string {
@@ -138,6 +139,8 @@ export function readJourney(): SavedJourney | null {
   if (parsed.plan?.yearProgress !== undefined && !isYearProgress(parsed.plan.yearProgress, parsed.plan.yearPath)) {
     delete parsed.plan.yearProgress;
   }
+  if (parsed.workshop && !validWorkshop(parsed.workshop)) delete parsed.workshop;
+  if (parsed.plan?.companion && !validCompanion(parsed.plan.companion)) delete parsed.plan.companion;
   const adaptive: unknown = parsed.adaptive;
   if (!validAdaptive(adaptive, QUIZ_CONVERSATION_LENGTH)) {
     if (validAdaptive(adaptive, LEGACY_QUIZ_CONVERSATION_LENGTH)) {

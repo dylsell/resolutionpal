@@ -31,7 +31,7 @@ export default function YearCheckpoint({ path, progress, startDate, onCheckIn }:
   return (
     <section className="year-checkpoint now-card no-print" aria-labelledby="year-checkpoint-title">
       <div className="now-card-context">
-        <span>{stage ? 'Your next move' : 'Year in review'}</span>
+        <span>{stage ? 'Your next checkpoint' : 'Year in review'}</span>
         {date && <span>Check in {date}</span>}
       </div>
       <h2 id="year-checkpoint-title" ref={heading} tabIndex={-1}>{stage?.title ?? 'You reached the last checkpoint'}</h2>
