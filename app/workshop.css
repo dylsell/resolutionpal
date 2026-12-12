@@ -149,8 +149,15 @@ a {
   font: 600 31px/1 var(--display);
   letter-spacing: -0.04em;
 }
-.signature > span:last-child {
+.signature-wordmark > span {
   color: var(--plum);
+}
+.signature-version {
+  display: block;
+  margin-top: 3px;
+  color: var(--plum);
+  font: 800 12px/1 var(--sans);
+  letter-spacing: 0.02em;
 }
 .signature .toy {
   width: 51px;

@@ -1,13 +1,20 @@
 import Link from 'next/link';
 import { ArrowUpRight, BookOpen, CircleHelp } from 'lucide-react';
+import { version } from '../package.json';
 import { Toy } from './pal';
+
+const appVersion = `v${version.replace(/\.0$/, '')}`;
+
 export function Header({ minimal = false, resume = false }: { minimal?: boolean; resume?: boolean }) {
   return (
     <header className="mast no-print">
       <div className="mast-inner">
-        <Link href="/" className="signature" aria-label="Resolution Pal home">
+        <Link href="/" className="signature" aria-label={`Resolution Pal home, ${appVersion}`}>
           <Toy name="hat" />
-          Resolution<span>Pal</span>
+          <span className="signature-wordmark">
+            Resolution<span>Pal</span>
+            <small className="signature-version">{appVersion}</small>
+          </span>
         </Link>
         {minimal ? (
           <Link href="/privacy" className="privacy-link">
