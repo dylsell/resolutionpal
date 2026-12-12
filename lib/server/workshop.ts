@@ -68,9 +68,7 @@ export function decideNext(req: DiscoveryRequest, result: z.infer<typeof nextDis
   if (
     !question.endsWith('?') ||
     new Set(options.map(normal)).size !== options.length ||
-    req.answers.some(
-      (t) => normal(t.question) === normal(question) || (t.decision && normal(t.decision) === normal(decision)),
-    )
+    req.answers.some((turn) => normal(turn.question) === normal(question))
   ) {
     throw new Error('Repeated dimension');
   }

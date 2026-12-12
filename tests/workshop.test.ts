@@ -121,6 +121,26 @@ describe('Pal’s workshop', () => {
     expect(() => decideNext(request(3), { ...result, question: turns[0].question })).toThrow();
     expect(() => decideNext(request(3), { ...result, options: ['A', 'B', 'a'] })).toThrow();
   });
+  it('allows a distinct follow-up that serves the same decision', () => {
+    const interview = request(2);
+    const decision = 'This choice will determine the first making project.';
+    interview.answers[1] = {
+      ...interview.answers[1],
+      question: 'What do you want to make first?',
+      answer: 'Something useful',
+      decision,
+    };
+    const reply = decideNext(interview, {
+      ...result,
+      question: 'What kind of useful thing do you want to make first?',
+      options: ['A phone stand', 'A cable organizer', 'A small shelf'],
+      decision,
+    });
+    expect(reply).toMatchObject({
+      ready: false,
+      question: { question: 'What kind of useful thing do you want to make first?' },
+    });
+  });
   it('collects the time budget early and explicitly', () => {
     const w = changeAnswer({ turns: turns.slice(0, 3), position: 2, page: 'answer' }, 'Other');
     expect(w.page).toBe('time');
