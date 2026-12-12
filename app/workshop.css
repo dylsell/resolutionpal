@@ -1673,3 +1673,118 @@ a {
     scroll-behavior: auto !important;
   }
 }
+
+/* The commitment stays in sight from the first choice through the last week. */
+.goal-card,
+.goal-meter {
+  grid-column: 1/-1;
+  padding: 14px 16px;
+  background: #f2efff;
+  border-radius: 16px;
+  text-align: left;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.goal-card {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.goal-card svg {
+  flex: none;
+  color: var(--deep);
+}
+.goal-card span,
+.stage-aim,
+.pal-pick {
+  display: block;
+  font-weight: 900;
+  font-size: 14px;
+  color: var(--deep);
+}
+.stage-aim:not(:empty) { margin: 8px 0; }
+.pal-pick { margin-bottom: 3px; }
+.target-cost,
+.goal-card small,
+.goal-meter small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+}
+.goal-card strong,
+.goal-meter strong {
+  display: block;
+  font-weight: 900;
+  font-size: 17px;
+}
+.goal-card p { margin-top: 9px; }
+.question-box .goal-card { margin: 0 0 17px; }
+.goal-meter {
+  background: #fff;
+  margin-bottom: 16px;
+  border: 1px solid #afe2cf;
+}
+.goal-meter fieldset,
+.meter-total,
+.tally {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  min-width: 0;
+}
+.meter-total { margin: 6px 0 10px; color: var(--deep); font-size: 15px; }
+.meter-total progress {
+  flex: 1 1 80px;
+  min-width: 55px;
+  accent-color: var(--plum);
+  appearance: none;
+  height: 10px;
+  background: var(--sky);
+  border: none;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.meter-total progress::-webkit-progress-bar { background: var(--sky); }
+.meter-total progress::-webkit-progress-value { background: var(--plum); border-radius: 10px; }
+.meter-total progress::-moz-progress-bar { background: var(--plum); border-radius: 10px; }
+@media (max-width: 720px) {
+  .goal-meter fieldset { clear: both; }
+  .weekly:has(.goal-meter) h2 { min-height: 0; }
+  .weekly:has(.goal-meter) .pulse { padding-top: 0; }
+}
+.goal-meter fieldset {
+  border: 0;
+  padding: 0;
+  margin-bottom: 9px;
+  justify-content: space-between;
+}
+.goal-meter select {
+  max-width: 100%;
+  background: var(--sky);
+  color: var(--deep);
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 800;
+  padding: 8px;
+}
+.tally input {
+  width: 92px;
+  border: 1px solid var(--stroke);
+  border-radius: 9px;
+  font-size: 16px;
+  padding: 7px;
+  text-align: center;
+}
+.tally button {
+  display: grid;
+  place-items: center;
+  color: white;
+  background: var(--plum);
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+}
+.tally button:disabled { opacity: .45; }

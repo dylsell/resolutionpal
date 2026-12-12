@@ -9,6 +9,7 @@ import { postApi, track } from '@/lib/client';
 import {
   answers,
   changeAnswer,
+  chosenGoal,
   fromLegacy,
   objects,
   requestPlan,
@@ -29,8 +30,25 @@ import {
   type ResourceResult,
 } from '@/lib/resources';
 import type { ResolutionPlan } from '@/lib/types';
+import { GoalCard } from './goal-card';
+import type { QuestionDimension } from '@/lib/quiz';
 import { Header } from './header';
 import { Shelf, Toy } from './pal';
+
+const chapters: Partial<Record<QuestionDimension, string>> = {
+  outcome: 'Find your activity',
+  enjoyment: 'What draws you in',
+  personal_value: 'Your reason',
+  experience: 'Your starting point',
+  horizon: 'Choose your target',
+  progress: 'What counts',
+  cue: 'Find your rhythm',
+  friction: 'Spot the obstacle',
+  recovery: 'Plan your comeback',
+  adaptation: 'Keep it working',
+  resources: 'What you’ll need',
+  setting: 'Where it works',
+};
 
 function dates() {
   const now = new Date(),
@@ -125,13 +143,25 @@ export default function JourneyFlow() {
   }
   function advance(next: Workshop) {
     save(next);
-    if (next.page !== 'answer' || next.ready || !next.turns[next.position].answer || next.turns[next.position + 1])
+    if (
+      next.page !== 'answer' ||
+      next.ready ||
+      !next.turns[next.position].answer ||
+      next.turns[next.position + 1]
+    )
       return;
     const completed = answers(next.turns);
     void run('next', async (signal) => {
       const result = await postApi<TurnResponse>(
         '/api/question',
-        { workshop: true, answers: completed, minutesPerWeek: next.minutes, requestId: crypto.randomUUID() },
+        {
+          workshop: true,
+          answers: completed,
+          goal: chosenGoal(next.turns),
+          facts: next.turns.at(-1)?.facts,
+          minutesPerWeek: next.minutes,
+          requestId: crypto.randomUUID(),
+        },
         signal,
       );
       if (signal.aborted) return;
@@ -232,7 +262,7 @@ export default function JourneyFlow() {
             ? 'When should we start?'
             : t.question;
   const said = review
-    ? 'I’ve got an idea for you. Take a peek at what I’m working with.'
+    ? 'Here’s what we’ve decided. I’ll turn it into your first move and a plan for the year.'
     : calendar
       ? ready?.reaction
       : time
@@ -240,6 +270,9 @@ export default function JourneyFlow() {
         : t.reaction;
   const hasHat = t.hatIdea && (revealed === t.question || t.answer === t.hatIdea);
   const entries = turns.slice(0, page === 'answer' ? i + 1 : time ? TIME_AFTER : turns.length);
+  const goal = chosenGoal(page === 'answer' ? turns.slice(0, i) : entries);
+  const cue = entries.find((entry) => entry.dimension === 'cue')?.answer;
+  const recovery = entries.find((entry) => entry.dimension === 'recovery')?.answer;
   const props = new Set<ObjectId>();
   const topic = topics.indexOf(turns[0].answer ?? '');
   if (turns[0].answer) props.add(objects[topic] ?? 'star');
@@ -247,7 +280,13 @@ export default function JourneyFlow() {
     if (turn.prop && props.size < 4) props.add(turn.prop);
   });
   const earned = entries.filter((e) => e.answer).length;
-  const mood = busy ? 'think' : review ? 'win' : calendar || [3, 6, 9, 12, 15].includes(i) ? 'cheer' : 'listen';
+  const mood = busy
+    ? 'think'
+    : review
+      ? 'win'
+      : calendar || [3, 6, 9, 12, 15].includes(i)
+        ? 'cheer'
+        : 'listen';
   const pin = earned >= 9 ? 'star' : earned >= 6 ? 'target' : earned >= 3 ? 'heart' : undefined;
   return (
     <>
@@ -261,7 +300,8 @@ export default function JourneyFlow() {
             <div
               style={{
                 width:
-                  (review ? 100 : calendar ? 95 : Math.min(70, number * 6) + Math.max(0, number - 11) * 2) + '%',
+                  (review ? 100 : calendar ? 95 : Math.min(70, number * 6) + Math.max(0, number - 11) * 2) +
+                  '%',
               }}
             />
           </div>
@@ -301,17 +341,25 @@ export default function JourneyFlow() {
                       ? 'Your time'
                       : i === 0
                         ? 'Find your spark'
-                        : t.style === 'matchup'
-                          ? 'Pick your favorite'
-                          : t.style === 'moment'
-                            ? 'Picture this'
-                            : i < 6
-                              ? 'Follow your curiosity'
-                              : 'Make it work'}
+                        : (t.dimension && chapters[t.dimension]) || 'Find what fits'}
             </div>
             <h1 tabIndex={-1} ref={heading} id="prompt">
               {question}
             </h1>
+            {goal && busy !== 'plan' && (
+              <GoalCard goal={goal} compact={!review}>
+                {review && cue && (
+                  <small>
+                    <b>Your cue</b> · {cue}
+                  </small>
+                )}
+                {review && recovery && (
+                  <small>
+                    <b>After a setback</b> · {recovery}
+                  </small>
+                )}
+              </GoalCard>
+            )}
             {storageWarning && <p role="alert">{storageWarning}</p>}
             {error && (
               <div role="alert" className="notice error-notice">
@@ -329,10 +377,29 @@ export default function JourneyFlow() {
                     <p>
                       <strong>{minutes} minutes per week</strong> starting {formatDate(date!, true)}
                     </p>
+                    {!goal && turns.length < MAX_DISCOVERY && (
+                      <button
+                        className="pull"
+                        onClick={() =>
+                          advance({
+                            turns,
+                            minutes,
+                            position: turns.length - 1,
+                            page: 'answer',
+                          })
+                        }
+                      >
+                        <Toy name="target" /> Add a measurable target
+                      </button>
+                    )}
                     {resource && (
                       <div className="look">
                         <label>
-                          <input type="checkbox" checked={lookup} onChange={(e) => setLookup(e.target.checked)} />{' '}
+                          <input
+                            type="checkbox"
+                            checked={lookup}
+                            onChange={(e) => setLookup(e.target.checked)}
+                          />{' '}
                           Find it for me
                         </label>
                         <p>{resource.purpose}</p>
@@ -363,14 +430,19 @@ export default function JourneyFlow() {
                         )}
                       </div>
                     )}
-                    <button className="magic" onClick={build}>
+                    <button className="magic" onClick={build} disabled={!!busy}>
                       Reveal my resolution <Sparkles size={22} />
                     </button>
                   </div>
                 ) : time ? (
                   <div className="time-grid">
                     {[10, 30, 60, 120, 180, 300].map((n) => (
-                      <button key={n} type="button" onClick={() => chooseTime(n)} aria-pressed={minutes === n}>
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => chooseTime(n)}
+                        aria-pressed={minutes === n}
+                      >
                         {n < 60 ? n + ' minutes' : n / 60 + (n === 60 ? ' hour' : ' hours')}
                       </button>
                     ))}
@@ -434,7 +506,16 @@ export default function JourneyFlow() {
                             ) : (
                               <span className="letter">{String.fromCharCode(65 + index)}</span>
                             )}
-                            <span>{opt}</span>
+                            <span>
+                              {t.targets && index === 0 && <small className="pal-pick">Pal’s pick</small>}
+                              {opt}
+                              {t.targets?.[index]?.kind === 'weeks' && (
+                                <small className="target-cost">
+                                  {t.targets[index].minutes * t.targets[index].sessions} of {minutes} min per
+                                  week
+                                </small>
+                              )}
+                            </span>
                             {t.answer === opt ? <Check size={18} /> : <ChevronRight size={19} />}
                           </button>
                         ),
@@ -445,7 +526,7 @@ export default function JourneyFlow() {
                         <Toy name="hat" /> Pull a surprise from Pal’s hat
                       </button>
                     )}
-                    {written(i) && (
+                    {written(i) && !t.targets && (
                       <details className="own" open={t.source === 'written' || undefined}>
                         <summary>
                           <Pencil size={16} /> Use my own words

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import GoalMeter from './goal-meter';
 import { Pal, Toy } from './pal';
 import type { Intake, ResolutionPlan } from '@/lib/types';
 import { localDate, formatDate, addDays } from '@/lib/dates';
@@ -47,7 +48,9 @@ export default function WeeklyVisit({
   const met = plan.yearProgress?.checkIns.filter((s) => s.outcome === 'met') ?? [];
   const stage = stages?.[met.length];
   const finite = plan.yearPath === null;
-  const closed = finite ? !!companion.finished : today > yearCheckpointDate(startDate, 12) || !!(stages && !stage);
+  const closed = finite
+    ? !!companion.finished
+    : today > yearCheckpointDate(startDate, 12) || !!(stages && !stage);
   const missed = last && index - weekOf(startDate, last.day) > 1;
   const practice = plan.firstWeekProgress;
   const tried = !!(practice?.firstPracticeOn || practice?.smallerTriedOn);
@@ -60,8 +63,9 @@ export default function WeeklyVisit({
     ),
   );
   const badges: [ObjectId, string][] = [['star', 'Made a resolution']];
-  if (tried || wins.length) badges.push(['shoe', 'First attempt']);
-  if (practice?.smallerTriedOn || weeks.some((w) => w.outcome === 'little')) badges.push(['plant', 'Small steps']);
+  if (tried || wins.length || companion.tallies?.length) badges.push(['shoe', 'First attempt']);
+  if (practice?.smallerTriedOn || weeks.some((w) => w.outcome === 'little'))
+    badges.push(['plant', 'Small steps']);
   if (returned) badges.push(['heart', 'Came back']);
   if (met.length) badges.push(['target', 'Reached a checkpoint']);
   if (closed) badges.push(['gift', 'Looked back']);
@@ -119,7 +123,8 @@ export default function WeeklyVisit({
       update({ ...companion, weeks: weeks.map((w) => (w.day === current.day ? { ...w, suggestion } : w)) });
       track('week_adjusted');
     } catch (e) {
-      if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Try that smaller step for now.');
+      if (!controller.signal.aborted)
+        setError(e instanceof Error ? e.message : 'Try that smaller step for now.');
     } finally {
       active.current = null;
       setBusy(false);
@@ -153,11 +158,21 @@ export default function WeeklyVisit({
         </details>
       </div>
       <div className="weekly-main">
+        {plan.goal && plan.goal.kind !== 'once' && (
+          <GoalMeter
+            goal={plan.goal}
+            values={companion.tallies ?? []}
+            index={index}
+            start={startDate}
+            busy={busy}
+            update={(tallies) => update({ ...companion, tallies })}
+          />
+        )}
         {closed ? (
           <>
             <h2>{finite ? 'You reached your finish' : 'Your year in review'}</h2>
             <p>
-              {tried ? 'You made a first attempt. ' : ''}You recorded progress in {wins.length}{' '}
+              {tried ? 'You made a first attempt. ' : ''}You reported an attempt in {wins.length}{' '}
               {wins.length === 1 ? 'week' : 'weeks'}
               {stages ? ' and reached ' + met.length + ' of ' + stages.length + ' checkpoints' : ''}.
             </p>
@@ -191,7 +206,11 @@ export default function WeeklyVisit({
                       : 'How’s it going?'}
             </h2>
             {index >= 0 && (
-              <div className="pulse" role="group" aria-label="How much of the activity did you try this week?">
+              <div
+                className="pulse"
+                role="group"
+                aria-label="How much of the activity did you try this week?"
+              >
                 {outcomes.map((outcome, i) => (
                   <button
                     key={outcome}
@@ -219,7 +238,8 @@ export default function WeeklyVisit({
               <details>
                 <summary>Rethink this step with Pal</summary>
                 <p>
-                  Choose what got in the way. Pal shares your current goal, step, time and obstacle with OpenAI.
+                  Choose what got in the way. Pal shares your current goal, step, time and obstacle with
+                  OpenAI.
                 </p>
                 <div className="pulse">
                   {(Object.keys(obstacles) as (keyof typeof obstacles)[]).map((k) => (
@@ -234,7 +254,11 @@ export default function WeeklyVisit({
           </>
         )}
         {finite && index >= 0 && (
-          <button className="quiet" disabled={busy} onClick={() => update({ ...companion, finished: !closed })}>
+          <button
+            className="quiet"
+            disabled={busy}
+            onClick={() => update({ ...companion, finished: !closed })}
+          >
             {closed ? 'Reopen my project' : 'I finished my project'}
           </button>
         )}

@@ -75,11 +75,20 @@ async function flow(n, width) {
     if (i === 4) await click(pg, '30 minutes');
     else if (i === last) await pg.locator('.dates button').first().click();
     else {
-      if (n === 2 && i === 8) await save(pg, 'interview');
-      const choice = i === 5 && n !== 2 ? (n === 5 ? 2 : 1) : 0;
+      if (n === 0 && i === 6) {
+        await pg.getByText('Pal’s pick', { exact: true }).waitFor();
+        await save(pg, 'walking-options');
+      }
+      if (n === 0 && i === 10) await save(pg, 'walking-restart');
+      if (n === 2 && i === 8) {
+        await pg.waitForTimeout(300);
+        await save(pg, 'interview');
+      }
+      const choice = i === 6 && n !== 2 && n !== 0 ? (n === 5 ? 2 : 1) : 0;
       await pg.locator('.picks button').nth(choice).click();
     }
   }
+  if (n === 0) await save(pg, 'walking-review');
   if (n === 2) await pg.getByRole('checkbox', { name: 'Find it for me' }).check();
   await click(pg, 'Reveal my resolution');
   await pg.locator('.parchment').waitFor();
@@ -87,6 +96,14 @@ async function flow(n, width) {
   const pitch = await saved(pg);
   assert.equal(pitch.workshop.turns.length, last - 2);
   if (n === 1) assert.equal(pitch.intake.minutesPerWeek, 60);
+  const goal = pitch.plan.goal;
+  assert.ok(goal);
+  assert.equal(goal.kind, n === 5 ? 'once' : n === 2 ? 'total' : 'weeks');
+  if (n !== 6) assert.equal(new Set(pitch.workshop.turns.map((t) => t.dimension)).size, last - 2);
+  if (goal.kind === 'weeks') {
+    assert.equal(goal.count, 40);
+    assert.equal(pitch.plan.weeklyRoutine[0].minutesPerWeek, goal.sessions * goal.minutes);
+  }
   if (n === 2) {
     assert.equal(pitch.plan.yearPath.stages.length, 6);
     assert.match(pitch.plan.chosenResource.sourceUrl, /pololu/);
@@ -96,6 +113,8 @@ async function flow(n, width) {
     for (const intent of ['Try another idea', 'Change the ambition', 'Change my first step']) {
       await click(pg, intent);
       if (intent === 'Change the ambition') await click(pg, 'Make it gentler');
+      await pg.getByRole('button', { name: 'Undo', exact: true }).waitFor();
+      if (intent === 'Change the ambition') assert.equal((await saved(pg)).plan.goal.count, 5);
       await click(pg, 'Undo');
       await pg.getByText('Original version restored.').waitFor();
     }
@@ -110,6 +129,19 @@ async function flow(n, width) {
     await pg.getByText('You reached your finish').waitFor();
     await click(pg, 'Reopen my project');
   } else {
+    const times = goal.kind === 'weeks' ? goal.sessions : 1;
+    for (let j = 0; j < times; j++) await click(pg, 'Add one');
+    await pg.reload();
+    await pg
+      .locator('.meter-total b')
+      .getByText(/^1 \/ /)
+      .waitFor();
+    await click(pg, 'Subtract one');
+    await pg
+      .locator('.meter-total b')
+      .getByText(/^0 \/ /)
+      .waitFor();
+    await click(pg, 'Add one');
     await pg.locator('.year-checkpoint-response summary').click();
     await click(pg, 'I reached it');
     await click(pg, 'I got stuck');
@@ -135,7 +167,11 @@ async function flow(n, width) {
       if (file.suggestedFilename().endsWith('.ics')) {
         assert.ok(text.includes('BEGIN:VCALENDAR') && !text.includes(pitch.plan.title));
       } else {
-        assert.ok(text.includes(pitch.plan.title) && text.includes('MY CHECK-INS'));
+        assert.ok(
+          text.includes(pitch.plan.title) &&
+            text.includes('MY CHECK-INS') &&
+            text.includes('MY WEEKLY TOTALS'),
+        );
         if (n === 2) assert.ok(text.includes('pololu.com'));
       }
     }

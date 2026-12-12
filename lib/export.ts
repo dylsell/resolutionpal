@@ -1,4 +1,5 @@
 import type { Intake, ResolutionPlan } from './types';
+import { goalLabel, goalProgress, checkpointGoal } from './goal';
 import { addDays, formatDate } from './dates';
 import { yearCheckpointDate } from './calendar';
 
@@ -23,6 +24,14 @@ export function planAsText(plan: ResolutionPlan, intake: Intake): string {
     `${plan.title}\nA Resolution Pal plan`,
     `Starting ${formatDate(intake.startDate)} · ${intake.minutesPerWeek} minutes a week`,
     `MY RESOLUTION\n${plan.resolution}`,
+    ...(plan.goal && plan.goal.kind !== 'once' ? [
+      'MY ANNUAL TARGET\n' + goalLabel(plan.goal) + '\n' +
+      goalProgress(plan.goal, plan.companion?.tallies ?? []) + ' / ' + plan.goal.count + ' ' +
+      (plan.goal.kind === 'weeks' ? 'weeks at my target' : plan.goal.unit) + ' logged',
+      ...(plan.companion?.tallies?.length ? ['MY WEEKLY TOTALS\n' + plan.companion.tallies.map(t =>
+        addDays(intake.startDate, t.week * 7) + ' · ' + t.amount + ' ' +
+        (plan.goal?.kind === 'weeks' ? 'days' : plan.goal?.kind === 'total' ? plan.goal.unit : '')).join('\n')] : []),
+    ] : []),
     ...(plan.chosenResource ? [`MY FIRST STEP RESOURCE\n${plan.chosenResource.title}\n${plan.chosenResource.sourceUrl}`] : []),
     ...(!plan.chosenResource && plan.resourceBrief ? [
       `RESOURCE TO FIND\n${plan.resourceBrief.title}\n${plan.resourceBrief.purpose}\nSearch: ${plan.resourceBrief.query}`,
@@ -44,7 +53,7 @@ export function planAsText(plan: ResolutionPlan, intake: Intake): string {
         const checkpoint = formatDate(yearCheckpointDate(intake.startDate, stage.throughMonth));
         const outcome = plan.yearProgress?.checkIns.find(entry => entry.throughMonth === stage.throughMonth)?.outcome;
         return [
-          months, stage.title, stage.detail, `Check in on ${checkpoint}`, stage.check,
+          months, stage.title, stage.detail, plan.goal && checkpointGoal(plan.goal, stage.throughMonth), `Check in on ${checkpoint}`, stage.check,
           stage.nextAttempt && `Keep going: ${stage.nextAttempt}`,
           stage.adjustment && `Try a change: ${stage.adjustment}`,
           outcome === 'met' && 'Marked complete',

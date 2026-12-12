@@ -1,3 +1,4 @@
+import { goalLabel, validGoal, validTallies, type Goal, type Tally } from './goal';
 import type { AdaptiveJourney, AdaptiveTurn, ResolutionPlan, SavedJourney } from './types';
 import type { ResourceBrief } from './resources';
 import { addDays, localDate } from './dates';
@@ -37,6 +38,8 @@ export const first: Turn = {
   reaction: 'Hi, I’m Pal! Let’s find something you’ll look forward to.',
 };
 export type Turn = AdaptiveTurn & {
+  facts?: import('./workshop-schema').Citation[];
+  targets?: Goal[];
   art?: ObjectId[];
   hatIdea?: string;
   reaction?: string;
@@ -54,6 +57,7 @@ export type Workshop = {
   position: number;
 };
 export type Revision = {
+  goal?: Goal;
   intent: 'idea' | 'easier' | 'bigger' | 'first';
   title: string;
   resolution: string;
@@ -61,13 +65,26 @@ export type Revision = {
 };
 export const outcomes = ['full', 'little', 'stuck', 'change'] as const;
 export type Weekly = { day: string; outcome: (typeof outcomes)[number]; suggestion?: string };
-export type Companion = { pin?: ObjectId; accepted?: boolean; weeks?: Weekly[]; finished?: boolean };
+export type Companion = {
+  tallies?: Tally[];
+  pin?: ObjectId;
+  accepted?: boolean;
+  weeks?: Weekly[];
+  finished?: boolean;
+};
 
 export function blank(): Workshop {
   return { turns: [first], position: 0, page: 'answer' };
 }
 export function written(i: number) {
   return allowsWrittenAnswer(i) || i === 12 || i === 16;
+}
+export function chosenGoal(turns: Turn[]) {
+  for (const t of turns) {
+    if (!t.answer || t.source || !t.targets) continue;
+    const goal = t.targets.find((g) => goalLabel(g) === t.answer);
+    if (goal) return goal;
+  }
 }
 export function answers(turns: Turn[]) {
   return turns.flatMap(({ question, answer, dimension, decision, source }) =>
@@ -122,6 +139,24 @@ export function validWorkshop(w: Workshop) {
         t.options.length > 1 &&
         t.options.every((o) => typeof o === 'string') &&
         (!t.dimension || questionDimensions.includes(t.dimension)) &&
+        (t.facts === undefined ||
+          (Array.isArray(t.facts) &&
+            t.facts.length <= 10 &&
+            t.facts.every(
+              (f) =>
+                f &&
+                typeof f.factor === 'string' &&
+                typeof f.quote === 'string' &&
+                f.quote.length <= 90 &&
+                Number.isInteger(f.turn) &&
+                f.turn >= 1 &&
+                f.turn <= i,
+            ))) &&
+        (t.targets === undefined ||
+          (t.dimension === 'horizon' &&
+            Array.isArray(t.targets) &&
+            t.targets.length === t.options.length &&
+            t.targets.every((g, i) => validGoal(g, w.minutes ?? 0) && goalLabel(g) === t.options[i]))) &&
         (!t.art || (Array.isArray(t.art) && t.art.every((item) => objects.includes(item)))) &&
         (!t.hatIdea || t.options.includes(t.hatIdea)) &&
         (!t.prop || objects.includes(t.prop)) &&
@@ -176,6 +211,7 @@ export function validCompanion(value: Companion) {
     (!value.pin || objects.includes(value.pin)) &&
     (value.accepted === undefined || typeof value.accepted === 'boolean') &&
     (value.finished === undefined || typeof value.finished === 'boolean') &&
+    (value.tallies === undefined || validTallies(value.tallies)) &&
     (value.weeks === undefined ||
       (Array.isArray(value.weeks) &&
         value.weeks.every(
@@ -193,6 +229,7 @@ export function requestPlan(w: Workshop, revision?: Revision) {
   return {
     workshop: true,
     answers: answers(w.turns),
+    goal: chosenGoal(w.turns),
     minutesPerWeek: w.minutes,
     startDate: w.date,
     revision,

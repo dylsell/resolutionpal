@@ -61,7 +61,14 @@ const examples = [
   ],
 ];
 
-const categories = ['Move more', 'Read or learn', 'Make something', 'Connect more', 'Find calm', 'Work & money'];
+const categories = [
+  'Move more',
+  'Read or learn',
+  'Make something',
+  'Connect more',
+  'Find calm',
+  'Work & money',
+];
 const surprises = [
   'A sunset scavenger hunt',
   'An audiobook on a walk',
@@ -78,17 +85,60 @@ function demo(data, format) {
   const [title, options, action, small, prop, path] = examples[id];
   const things = options.split('|');
   const starter = a[1] ?? things[0];
-  const need = id === 2 && a[4] === 'Find me a beginner kit';
+  const need = id === 2 && a[5] === 'Find me a beginner kit';
   const resource = need
     ? {
         scope: 'anywhere',
         title: 'Start with the right kit',
         purpose: 'Look for a kit with the parts for your first build.',
-        query: starter + ' beginner kit ' + (starter.includes('robot') ? 'Pololu Romi chassis wheels motors' : ''),
+        query:
+          starter + ' beginner kit ' + (starter.includes('robot') ? 'Pololu Romi chassis wheels motors' : ''),
       }
     : null;
+  if (format === 'pal_targets') {
+    const dose = Math.min(5, Math.floor(data.weeklyMinutes / 2));
+    if (id === 0) {
+      const minutes = Math.min(5, Math.floor(data.weeklyMinutes / 5));
+      return {
+        reaction: 'I’ve left room for travel, rainy days and busy mornings.',
+        question: 'Which walking goal would you be proud of a year from now?',
+        targets: [
+          { kind: 'weeks', activity: 'Walk', minutes, sessions: 5, count: 40 },
+          { kind: 'weeks', activity: 'Walk', minutes: dose, sessions: 2, count: 36 },
+          { kind: 'total', unit: 'different walking routes', count: 12 },
+        ],
+      };
+    }
+    return {
+      reaction: 'I’ve left some space for the weeks life gets in the way.',
+      question: 'What would feel like a win a year from now?',
+      targets: [
+        {
+          kind: 'total',
+          count: 6,
+          unit: [
+            'neighborhood routes',
+            'books',
+            'different builds',
+            'family stories',
+            'quiet places',
+            'spending reviews',
+            'sketches',
+          ][id],
+        },
+        {
+          kind: 'weeks',
+          activity: title,
+          count: 40,
+          sessions: Math.min(5, Math.floor(data.weeklyMinutes / dose)),
+          minutes: dose,
+        },
+        { kind: 'once', finish: starter.slice(0, 46) },
+      ],
+    };
+  }
   const turns = [
-    ['enjoyment', 'Which would you love to try first?', things, prop],
+    ['outcome', 'Which would you love to try first?', things, prop],
     [
       'personal_value',
       'What would make that feel worth your time?',
@@ -96,11 +146,12 @@ function demo(data, format) {
       'heart',
     ],
     [
-      'horizon',
-      'What would feel good a year from now?',
-      ['A new project every two months', 'A steady weekly practice', 'Just this one finish'],
-      'target',
+      'experience',
+      'How often have you done this in the past month?',
+      ['I’m starting from zero', 'Once or twice', 'Most weeks'],
+      prop,
     ],
+    null, // The goal is generated separately.
     [
       'resources',
       'What do you have for ' + starter.toLowerCase() + '?',
@@ -110,15 +161,9 @@ function demo(data, format) {
       'gift',
     ],
     [
-      'experience',
-      'How familiar is this territory?',
-      ['Brand new', 'I know the basics', 'I’m coming back to it'],
-      prop,
-    ],
-    [
       'cue',
       'Imagine a normal week. When would you slip this in?',
-      ['After Saturday breakfast', 'After the dishes', 'On my lunch break'],
+      ['Right after waking up', 'After the dishes', 'On my lunch break'],
       'clock',
     ],
     [
@@ -134,16 +179,36 @@ function demo(data, format) {
       'heart',
     ],
     [
-      'progress',
-      'What would make you want to come back?',
-      ['A visible result', 'Learning a new trick', 'A moment I enjoyed'],
+      'adaptation',
+      'What would tell you it’s time to try a different approach?',
+      ['Two weeks below my target', 'The challenge disappears', 'I stop looking forward to it'],
       'star',
     ],
   ];
+  if (id === 0) {
+    turns[1] = [
+      'personal_value',
+      'What draws you to walking?',
+      ['The scenery', 'More energy', 'Time to catch up with a friend'],
+      'heart',
+    ];
+    turns[4] = [
+      'setting',
+      'What’s an easy walk from your door?',
+      ['A path through a park', 'A few quiet blocks', 'A covered walkway'],
+      'shoe',
+    ];
+    turns[7] = [
+      'recovery',
+      'If a week slips by, what gets you moving again?',
+      ['Two minutes at my usual time', 'Join a friend for one walk', 'Move my walk to lunch'],
+      'heart',
+    ];
+  }
   if (format === 'pal_discovery') {
     const [dimension, question, choices, item] = turns[a.length - 1] ?? [
-      'adaptation',
-      'How would you like to celebrate?',
+      'enjoyment',
+      'What draws you in?',
       ['A photo', 'A note', 'Tell a friend'],
       'star',
     ];
@@ -153,13 +218,13 @@ function demo(data, format) {
         '',
         'Let’s see what catches your eye.',
         'I’m picturing ' + starter.toLowerCase() + '. Let’s give it a reason to stick.',
-        'Now let’s decide where this could take you.',
+        'Let’s see where you’re starting.',
         'Let’s get the starting point right.',
         'I’ll build around what you can access.',
         'Time to find a spot in your week.',
         'Now let’s protect that little window.',
         'I’ll make room for a second chance.',
-        'We need a finish you can recognize.',
+        'Let’s catch the signs you might want a change.',
         'We’ve got a way in and a way back.',
       ][a.length] ?? 'Your plan is taking shape.';
     return {
@@ -177,13 +242,13 @@ function demo(data, format) {
             'success',
           ].map((factor, i) => ({
             factor,
-            turn: [2, 2, 3, 4, 6, 5, 7, 8, 7, 10][i],
-            quote: a[[2, 2, 3, 4, 6, 5, 7, 8, 7, 10][i] - 1].slice(0, 90),
+            turn: [2, 2, 3, 5, 4, 6, 7, 8, 7, 5][i],
+            quote: a[[2, 2, 3, 5, 4, 6, 7, 8, 7, 5][i] - 1].slice(0, 90),
           }))
-        : [],
+        : [{ factor: 'aim', turn: 2, quote: starter.slice(0, 90) }].filter(() => a.length >= 2),
       irrelevant: [],
       unresolved: complete ? null : question,
-      dimension,
+      dimension: complete ? (Object.keys(data.openDecisions)[0] ?? dimension) : dimension,
       decision: dimension,
       question,
       options: choices,
@@ -201,8 +266,9 @@ function demo(data, format) {
         'At your next break, try the smallest part alongside someone you trust. Stop after two minutes and tell them what felt different.',
     };
   const intent = data.revision?.intent;
-  const finite = a[3]?.startsWith('Just');
-  const recurring = a[3]?.includes('weekly');
+  const goal = data.goal;
+  const finite = goal.kind === 'once';
+  const recurring = goal.kind === 'weeks';
   const min = Math.max(1, Math.min(20, data.minutesPerWeek - (need ? 4 : 0)));
   const aim = intent === 'idea' ? things[(things.indexOf(starter) + 1) % 3] : starter;
   const subject = aim.slice(0, 58);
@@ -213,13 +279,13 @@ function demo(data, format) {
     steps[0] = subject;
   }
   const cue = a[6] ?? 'After Saturday breakfast';
-  const duration = intent === 'easier' ? Math.max(1, Math.floor(min / 2)) : min;
+  const duration = recurring ? goal.minutes : intent === 'easier' ? Math.max(1, Math.floor(min / 2)) : min;
   const focus = intent === 'bigger' ? ' and share one result with a friend each month' : '';
   const first =
     subject === things[0] ? action : 'Try a five-minute experiment with ' + subject.toLowerCase() + '.';
   return {
     scope: finite ? 'one_off' : 'year',
-    scopeEvidence: finite ? a[3] : null,
+    scopeEvidence: finite ? a[4] : null,
     starterAccess: need ? 'need_to_find' : 'not_needed',
     resourceEvidence: null,
     clarification: null,
@@ -230,7 +296,9 @@ function demo(data, format) {
         ? 'I’ll finish my first project, ' + subject.toLowerCase() + '.'
         : 'I’ll ' +
           title.toLowerCase() +
-          (recurring ? ' once a week' : ' with a new project every two months') +
+          (recurring
+            ? ` for ${duration} minutes on ${goal.sessions} days in ${goal.count} weeks this year`
+            : ` with ${goal.count} ${goal.unit} this year`) +
           focus +
           '.',
       why:
@@ -242,8 +310,8 @@ function demo(data, format) {
       successMeasure: finite
         ? 'Complete the first attempt.'
         : recurring
-          ? 'Show up most weeks, even for a small attempt.'
-          : 'Six different experiences to look back on.',
+          ? `A week counts when you reach ${duration} minutes on each of ${goal.sessions} different days.`
+          : `Count each finished result once, aiming for ${goal.count} ${goal.unit}.`,
       firstWeek: [
         ...(need
           ? [
@@ -279,20 +347,26 @@ function demo(data, format) {
       weeklyRoutine: [
         {
           action: 'Spend ' + duration + ' minutes on ' + title.toLowerCase() + '.',
-          frequency: 'Once a week · ' + cue,
+          frequency: (recurring ? goal.sessions + ' days a week · ' : 'Once a week · ') + cue,
           minutesPerSession: duration,
-          sessionsPerWeek: 1,
-          minutesPerWeek: duration,
+          sessionsPerWeek: recurring ? goal.sessions : 1,
+          minutesPerWeek: recurring ? duration * goal.sessions : duration,
         },
       ],
-      minimumVersion: 'For two minutes, ' + small + '.',
-      obstaclePlan: 'If the week fills up, ' + small + ' at the next opportunity.',
+      minimumVersion: id === 0 ? 'Walk for one minute, then turn back.' : 'For two minutes, ' + small + '.',
+      obstaclePlan:
+        id === 0
+          ? 'If I miss a week, I’ll walk for two minutes at my next usual cue. I’ll return to the full walk the day after.'
+          : 'If the week fills up, ' + small + ' at the next opportunity.',
       resourceBrief: need ? { ...resource, actionIndex: 0 } : null,
       yearPath: finite
         ? null
         : {
-            stages: steps.map((s, i) => ({
-              throughMonth: 2 * i + 2,
+            stages: Array.from(
+              { length: recurring ? 4 : goal.count },
+              (_, i) => steps[i] ?? 'A final experiment',
+            ).map((s, i) => ({
+              throughMonth: Math.ceil((12 * (i + 1)) / (recurring ? 4 : goal.count)),
               title: s,
               detail: 'Use your weekly session to explore ' + s.toLowerCase() + '.',
               check: 'Can you show one result from ' + s.toLowerCase() + '?',
@@ -362,4 +436,4 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(400).end();
   }
-}).listen(3049, '127.0.0.1');
+}).listen(Number(process.env.SAMPLE_PORT || 3049), '127.0.0.1');

@@ -7,6 +7,7 @@ import { hasQuizDraft, useJourney } from '@/lib/journey';
 import { addDays, formatDate } from '@/lib/dates';
 import { yearCheckpointDate } from '@/lib/calendar';
 import { setFirstWeekProgress } from '@/lib/first-week';
+import { checkpointGoal } from '@/lib/goal';
 import { updateYearProgress } from '@/lib/year-progress';
 import { planAsText } from '@/lib/export';
 import { track } from '@/lib/client';
@@ -378,6 +379,7 @@ export default function PlanResult() {
                     </p>
                     <h3>{stage.title}</h3>
                     <p>{stage.detail}</p>
+                    {plan.goal && <strong className="stage-aim">{checkpointGoal(plan.goal, stage.throughMonth)}</strong>}
                     <p className="year-path-check">
                       <strong>
                         Check in {formatDate(yearCheckpointDate(intake.startDate, stage.throughMonth), true)}

@@ -50,6 +50,7 @@ export type ResolutionPlan = {
   resolution: string;
   why: string;
   successMeasure: string;
+  goal?: import('./goal').Goal;
   firstWeek: { title: string; detail: string; minutes: number; kind?: 'acquire' | 'prepare' | 'practice' }[];
   companion?: import("./workshop").Companion;
   firstWeekProgress?: FirstWeekProgress;

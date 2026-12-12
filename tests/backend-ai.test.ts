@@ -339,6 +339,28 @@ describe('adaptive interview', () => {
 });
 
 describe('bounded model generation', () => {
+  it('repairs a routine that quietly changes the chosen weekly commitment', async () => {
+    const goal = { kind: 'weeks' as const, activity: 'Read', minutes: 10, sessions: 3, count: 42 };
+    const quiz = { answers: [
+      { question: 'What do you enjoy?', answer: 'Short mysteries' },
+      { question: 'How far?', answer: 'Read · 10 min, 3 days/week for 42 weeks', dimension: 'horizon' as const },
+    ], minutesPerWeek: 30, startDate: '2027-01-01' };
+    const { milestones: _milestones, maintenance: _maintenance, ...base } = coachedPlan;
+    const stages = base.yearPath.stages.map(stage => ({
+      ...stage, nextAttempt: 'Read the next scene.', adjustment: 'Try a short story.',
+    }));
+    const envelope = {
+      ...yearlyScope, yearKind: 'practice', clarification: null, resourceEvidence: null, starterAccess: 'not_needed',
+      plan: withModelRecipe({ ...base, resolution: 'I’ll read 10 minutes on 3 days for 42 weeks.', yearPath: { stages } }),
+    };
+    const wrong = { ...envelope.plan, weeklyRoutine: [{ ...base.weeklyRoutine[0], sessionsPerWeek: 1 }] };
+    mock.create.mockResolvedValueOnce(success({ ...envelope, plan: wrong })).mockResolvedValueOnce(success(envelope));
+    const result = await makePlanResult(quiz, store(), undefined, { adaptive: true, workshop: true, goal });
+    expect(result).toMatchObject({ plan: { goal, weeklyRoutine: [{ minutesPerWeek: 30 }] } });
+    expect(JSON.parse(mock.create.mock.calls[0][0].input).goal).toEqual(goal);
+    expect(mock.create.mock.calls[1][0].instructions).toContain('Follow the supplied goal exactly');
+  });
+
   it('keeps a monthly practice distinct from a monthly project quota and treats the preview first action as guidance', async () => {
     const quiz = {
       answers: [

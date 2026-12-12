@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { validWorkshop, validCompanion } from './workshop';
+import { validGoal } from './goal';
 import { localDate } from './dates';
 import { normalizeResourceQuery, safeResourceUrl } from './resources';
 import { ADAPTIVE_MIN_ANSWERS, allowsWrittenAnswer, isDiscoveryPreview, isPlanClarification, isResolvedPlanClarification, isSingleLineAnswer, questionDimensions, LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH, QUIZ_PREVIEW_STEP, WRITTEN_ANSWER_LIMIT, WRITTEN_ANSWER_MIN_LENGTH } from './quiz';
@@ -140,6 +141,7 @@ export function readJourney(): SavedJourney | null {
     delete parsed.plan.yearProgress;
   }
   if (parsed.workshop && !validWorkshop(parsed.workshop)) delete parsed.workshop;
+  if (parsed.plan?.goal && !validGoal(parsed.plan.goal, parsed.intake.minutesPerWeek)) delete parsed.plan.goal;
   if (parsed.plan?.companion && !validCompanion(parsed.plan.companion)) delete parsed.plan.companion;
   const adaptive: unknown = parsed.adaptive;
   if (!validAdaptive(adaptive, QUIZ_CONVERSATION_LENGTH)) {

@@ -6,6 +6,12 @@ A topic on the home page is answer one. The visitor answers ten to eighteen disc
 
 The browser posts the selected answers and short decision notes with `workshop: true`. Pal checks cited answer fragments for the factors that affect an achievable first session and an appealing year. A missing factor or material uncertainty extends the interview within its limit. Pal can offer a surprise on a creative decision. The surprise does not add an interview turn. The same engine handles all goal categories. Pal’s poses, props and pins are static artwork.
 
+The workshop records which decisions are settled and carries forward volunteered facts only when a quote matches a selected answer. It narrows the available question types on the server. A new wording or a new decision note cannot reopen an answered cue, barrier, or recovery choice. An abstract project can be narrowed once. Near-duplicate options and prompts are checked against the transcript. Each edit discards the choices and evidence downstream of that edit.
+
+The target question follows the baseline and weekly budget. For a practice, the visitor picks minutes per day, distinct days per week and a number of successful weeks out of 52. The server checks each proposed schedule against the weekly limit and checks the plan’s normal routine against the chosen schedule. Cumulative goals count a concrete unit over 12 months. A single finish is a separate explicit choice. Checkpoints show proportional targets. A lower or higher ambition changes the target carried into the plan.
+
+The progress meter records days or completed units for a selected week. A short attempt, badge or positive check-in by itself adds no units. Partial weeks stay in the record, progress survives gaps, and editing a week replaces its entry. Weekly amounts and the annual total stay in this browser and are included in the text and agent exports. The calendar retains neutral reminder titles.
+
 Older clients retain their existing API contracts. The new client resumes older adaptive drafts, keeps their answered turns and asks for the missing commitments. The original browser storage key is unchanged. Progress, awarded pins and weekly history are local. The model receives current challenge details only on an explicit request for coaching. Search receives only the public query and optional area. See the privacy page for disclosures.
 
 ## Reproducible checks

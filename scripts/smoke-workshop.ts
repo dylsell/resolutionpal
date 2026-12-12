@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { QuotaStore } from '../lib/server/store';
 import { discover, pitch } from '../lib/server/workshop';
-import { answers, MAX_DISCOVERY, MIN_DISCOVERY, topics, first, type Turn } from '../lib/workshop';
+import { answers, chosenGoal, MAX_DISCOVERY, MIN_DISCOVERY, topics, first, type Turn } from '../lib/workshop';
 import { localDate } from '../lib/dates';
 
 const cases = [
@@ -50,6 +50,8 @@ async function main() {
           {
             workshop: true,
             answers: answers(turns),
+            goal: chosenGoal(turns),
+            facts: turns.at(-1)?.facts,
             minutesPerWeek: turns.length >= 3 ? minutesPerWeek : undefined,
             requestId: crypto.randomUUID(),
           },
@@ -67,6 +69,7 @@ async function main() {
         {
           workshop: true,
           answers: answers(turns),
+          goal: chosenGoal(turns),
           minutesPerWeek,
           startDate: localDate(),
           requestId: crypto.randomUUID(),

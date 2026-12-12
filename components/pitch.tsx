@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronDown, RefreshCw, Sparkles, Undo2 } from 'lucide-react';
 import Link from 'next/link';
 import { Shelf, Toy } from './pal';
+import { GoalCard } from './goal-card';
+import { checkpointGoal } from '@/lib/goal';
 import { Header } from './header';
 import type { ResolutionPlan } from '@/lib/types';
 import { requestPlan, type Revision, type Workshop, type ObjectId, topics, objects } from '@/lib/workshop';
@@ -49,6 +51,7 @@ export default function Pitch({
     showAmbition(false);
     const revision = {
       intent,
+      goal: plan.goal,
       title: plan.title,
       resolution: plan.resolution,
       start: first.title + ' ' + first.detail,
@@ -68,7 +71,8 @@ export default function Pitch({
         result.plan.firstWeek[0].title === first.title
       )
         throw new Error('Pal landed on the same first move. Try another idea or adjust your answers.');
-      const keep = resource && plan.resourceBrief && plan.resourceBrief.query === result.plan.resourceBrief?.query;
+      const keep =
+        resource && plan.resourceBrief && plan.resourceBrief.query === result.plan.resourceBrief?.query;
       setPrevious(plan);
       const revised =
         intent === 'first'
@@ -121,6 +125,16 @@ export default function Pitch({
               ))}
             </div>
           </div>
+          {plan.goal && (
+            <GoalCard goal={plan.goal}>
+              <p>
+                <b>What counts</b> · {plan.successMeasure}
+              </p>
+              <p>
+                <b>After a setback</b> · {plan.obstaclePlan}
+              </p>
+            </GoalCard>
+          )}
           <div className="preview-move">
             <Toy name="target" />
             <div>
@@ -152,6 +166,10 @@ export default function Pitch({
                       Month {s.throughMonth} · {s.title}
                     </b>
                     {s.detail}
+                    {plan.goal && (
+                      <strong className="stage-aim">{checkpointGoal(plan.goal, s.throughMonth)}</strong>
+                    )}
+                    <p>{s.check}</p>
                   </li>
                 ))}
               </ol>
