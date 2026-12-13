@@ -1,0 +1,115 @@
+.print-stage-action, .print-week-title { display: none; }
+
+@media screen {
+  .plan-workspace .result-topbar { padding-top: 20px; }
+  .plan-workspace .result-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px clamp(8px, 5vw, 40px);
+    max-width: none;
+    margin: 0;
+    padding: clamp(20px, 4.5vw, 50px) 0 clamp(22px, 4vw, 40px);
+    text-align: start;
+  }
+  .plan-workspace .result-pal {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    width: clamp(58px, 14vw, 144px);
+    height: auto;
+    margin: 0;
+    border-radius: 47% 53% 51% 49% / 51% 44% 56% 49%;
+    background: #ffe4a4;
+  }
+  .plan-workspace .result-heading h1 {
+    margin: 0;
+    font-size: clamp(33px, 5.5vw, 66px);
+    line-height: 1.04;
+    letter-spacing: -.04em;
+  }
+  .plan-workspace .result-heading > p:not(.print-brand) { margin: 0; line-height: 1.55; }
+  .plan-workspace .plan-meta { justify-content: start; flex-wrap: wrap; gap: 4px 14px; margin: 0; }
+
+  .plan-workspace .first-week-section { padding-top: 0; }
+  .plan-workspace .result-section-heading { margin-bottom: 12px; }
+  .plan-workspace .first-week-section .first-week-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .plan-workspace .first-week-grid:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+  .plan-workspace .first-week-grid > .now-card { grid-column: 1 / -1; }
+  .plan-workspace .now-card {
+    width: 100%;
+    border: 1px solid #d2c6ee;
+    border-top: 5px solid var(--lilac-dark);
+    border-radius: 18px;
+    padding: clamp(17px, 4vw, 30px);
+    background: #f2ebfc;
+    overflow-wrap: anywhere;
+  }
+  .plan-workspace .now-card h3, .year-checkpoint h2 {
+    font: 600 clamp(26px, 4.3vw, 39px)/1.13 var(--display);
+    letter-spacing: -.02em;
+  }
+  .plan-workspace .now-card > p, .year-checkpoint-update > p {
+    max-width: 66ch;
+    margin: 8px 0 0;
+    color: var(--ink);
+    font-size: clamp(14px, 1.9vw, 17px);
+    line-height: 1.55;
+  }
+  .plan-workspace .now-card-context {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 12px;
+    flex-wrap: wrap;
+    width: 100%;
+    margin-bottom: 8px;
+    color: var(--lilac-dark);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .now-card-context .time-badge { white-space: nowrap; }
+  .plan-workspace .action-completion { margin-top: 14px; }
+  .now-card .button { min-height: 44px; }
+  .plan-workspace .first-session { max-width: 66ch; }
+
+  .year-checkpoint { margin-bottom: 27px; }
+  .year-checkpoint-choice { font-weight: 750; }
+  .smaller-start, .year-checkpoint-response { max-width: 66ch; margin-top: 10px; }
+  .smaller-start summary, .year-checkpoint-response summary {
+    width: fit-content;
+    padding-block: 12px;
+    font-size: 14px;
+    font-weight: 750;
+    color: var(--lilac-dark);
+    cursor: pointer;
+  }
+  .smaller-start p, .year-checkpoint-response p { margin: 0 0 9px; color: var(--muted); }
+  .year-checkpoint-options { display: flex; flex-wrap: wrap; gap: 8px; }
+  .year-checkpoint-options .button, .smaller-start .button { padding: 9px 12px; }
+  .year-checkpoint-options [aria-pressed="true"] { border-color: var(--lilac-dark); background: #e6d8fb; }
+  .year-checkpoint-undo { min-height: 44px; margin-top: 6px; }
+  .year-path-months > span { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; color: #365a44; }
+  .plan-workspace .result-footer-actions { padding-block: clamp(15px, 3vw, 23px); }
+  .plan-workspace .result-status:not(:empty) { margin-top: 10px; }
+}
+
+@media screen and (max-width: 600px) {
+  .plan-workspace .first-week-section .first-week-grid { grid-template-columns: minmax(0, 1fr); }
+  .plan-workspace .result-heading { align-items: start; }
+  .plan-workspace .result-pal { margin-top: 2px; }
+  .plan-workspace .result-heading > p, .plan-workspace .plan-meta { grid-column: 1 / -1; }
+  .plan-workspace .result-section-heading { flex-wrap: wrap; align-items: baseline; gap: 3px 12px; }
+}
+
+@media print {
+  .screen-week-title { display: none; }
+  .print-week-title, .print-stage-action { display: block; }
+  .plan-workspace .first-week-grid { display: flex; flex-direction: column; gap: 10px; }
+  .plan-workspace .first-week-grid > .action-card { order: var(--task-order); margin: 0; }
+  .plan-workspace .now-card-context { margin: 0 0 4px; }
+  .now-card-context > span:first-child { display: none; }
+  .print-stage-action { margin-top: 4px; }
+}
