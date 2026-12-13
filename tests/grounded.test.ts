@@ -153,6 +153,19 @@ describe('what Pal knows before it recommends a goal', () => {
     ).toMatchObject({
       question: { dimension: 'role', focus: { role: null, subject: null, application: null } },
     });
+    const broadSuggestions = { ...question, options: ['Office tasks', 'Other work', 'Not sure yet'] };
+    expect(() =>
+      exploreNext(req([topic, purpose]), exploration.parse({ next: broadSuggestions, focus: full, learned: [] })),
+    ).toThrow('Missing focus role');
+    const skillQuestion = {
+      ...question,
+      dimension: 'skill',
+      question: 'Which skill would make your work easier?',
+      options: ['Excel formulas', 'Data visualization', 'Writing clear instructions'],
+    };
+    expect(exploreNext(req([topic, purpose, role]), exploration.parse({
+      next: skillQuestion, focus: { ...full, role: null }, learned: [],
+    }))).toMatchObject({ question: { dimension: 'skill', focus: { role: role.answer } } });
     expect(() =>
       exploreNext(opening, exploration.parse({ next: question, focus: full, learned: [] })),
     ).toThrow('Offer a vision');
