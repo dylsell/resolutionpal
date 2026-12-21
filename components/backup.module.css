@@ -1,0 +1,83 @@
+.backup,
+.preview {
+  background: #fff;
+  border: 1px solid #d5e4f6;
+  border-radius: 22px;
+  padding: clamp(18px, 3vw, 26px);
+}
+.backup,
+.preview div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+.backup {
+  margin-bottom: 20px;
+}
+.backup div {
+  flex: 1 1 350px;
+}
+.backup h2,
+.preview h2 {
+  font-size: 24px;
+  line-height: 1.18;
+}
+.backup p,
+.restore p {
+  font-size: 15px;
+  color: #485e78;
+  margin-top: 6px;
+}
+.backup [role='alert'],
+.restore [role='alert'] {
+  color: #963821;
+  font-weight: 800;
+}
+.backup button,
+.restore button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 850;
+  color: #1550bc;
+  border-radius: 14px;
+  min-height: 46px;
+  padding: 8px 15px;
+}
+.backup button {
+  border: 1.5px solid #c3d8f4;
+}
+.backup button:hover,
+.restore button:hover {
+  background: #edf5ff;
+}
+.restore {
+  max-width: 500px;
+  margin: 16px auto;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.preview h2:focus {
+  outline: none;
+}
+.preview div {
+  margin-top: 12px;
+  justify-content: center;
+  gap: 8px;
+}
+.restore .confirm {
+  color: white;
+  background: #215ce5;
+}
+.restore .confirm:hover {
+  background: #174ac1;
+}
+
+@media (max-width: 620px) {
+  .backup button {
+    width: 100%;
+  }
+}

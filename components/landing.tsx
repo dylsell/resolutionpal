@@ -3,42 +3,51 @@
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Dices, Flag, Sparkles } from 'lucide-react';
 import { hasQuizDraft, readJourney } from '@/lib/journey';
+import { paceFor } from '@/lib/pace';
+import { localDate } from '@/lib/dates';
 import { track } from '@/lib/client';
 import { objects, topics, type ObjectId } from '@/lib/workshop';
+import { Restore } from './backup';
 import { Header, Footer } from './header';
-import { Toy, Pal } from './pal';
+import { Toy } from './pal';
+import type { SavedJourney } from '@/lib/types';
+import './landing.css';
 
-const examples: [ObjectId, string, string, string][] = [
-  [
-    'robot',
-    'Build six things that move',
-    'Start with a little wheeled robot. Try a different moving creation every two months, from a marble run to a hand-cranked puppet.',
-    'Saturday, 20 min · Fit the wheels and test a straight roll.',
-  ],
+const examples: [ObjectId, string, string, string, number][] = [
   [
     'book',
-    'Find twelve stories I can’t put down',
-    'Try a different short, witty sci-fi story each month. Start with All Systems Red by Martha Wells.',
-    'After dinner, 10 min · Read a sample and see if the narrator makes you laugh.',
+    'Read for pleasure',
+    'After dinner on Mondays, Wednesdays and Fridays, I’ll read a book I picked for fun for 10 minutes.',
+    'Read one paragraph. Leave the book open to the next one.',
+    3,
+  ],
+  [
+    'paint',
+    'Sketch everyday objects',
+    'After breakfast three days a week, I’ll spend 10 minutes sketching something I can see from my seat.',
+    'Draw the outline of my mug in one continuous line.',
+    6,
   ],
   [
     'heart',
-    'Turn old photos into family stories',
-    'Once a month, call someone about a favorite family picture. Save one memory in their words, with their permission.',
-    'Sunday, 5 min · Send one photo and ask “What happened just after this?”',
+    'Save family stories',
+    'After lunch on Sundays, I’ll spend 15 minutes recording a family memory, with permission.',
+    'Send a photo and ask “What happened just after this?”',
+    10,
   ],
 ];
 
 export default function Landing() {
-  const [resume, setResume] = useState<'draft' | 'plan' | null>(null);
+  const [saved, setSaved] = useState<SavedJourney | null>(null);
   const [example, show] = useState(0);
+  const [year, setYear] = useState<number>();
   useEffect(() => {
+    const now = new Date();
+    setYear(now.getFullYear() + Number(now.getMonth() >= 10));
     try {
-      const saved = readJourney();
-      if (saved?.plan) setResume('plan');
-      else if (hasQuizDraft(saved)) setResume('draft');
+      setSaved(readJourney());
       if (!sessionStorage.getItem('resolutionpal.visited')) {
         track('visit');
         sessionStorage.setItem('resolutionpal.visited', '1');
@@ -47,139 +56,183 @@ export default function Landing() {
       /* Browsers can deny storage. */
     }
   }, []);
-  const [prop, title, why, move] = examples[example];
-  const url = resume === 'plan' ? '/plan' : '/start';
-  const label =
-    resume === 'plan' ? 'Visit my plan' : resume ? 'Continue my resolution' : 'Make my resolution';
+  const [prop, title, aim, fallback, idea] = examples[example];
+  const plan = saved?.plan;
+  const pace =
+    saved && plan?.goal && plan.goal.kind !== 'once' && plan.companion?.accepted !== false
+      ? paceFor(
+          plan.goal,
+          plan.companion?.tallies ?? [],
+          saved.intake.startDate,
+          localDate(),
+          saved.intake.minutesPerWeek,
+        )
+      : undefined;
+  const draft = !plan && hasQuizDraft(saved);
+  const building = !plan && !!saved?.quickDraft;
+  const url = plan ? '/plan' : building ? '/quick' : draft ? '/start' : '/quick';
+  const label = plan
+    ? 'Open my plan'
+    : building
+      ? 'Continue my plan'
+      : draft
+        ? 'Continue the quiz'
+        : 'Build my plan';
   return (
     <div className="home">
-      <Header resume={resume === 'plan'} />
+      <Header resume={!!plan} />
       <main id="main-content">
-        <section className="welcome">
-          <div className="hero-text">
-            <span className="hello">
-              <Sparkles size={17} fill="currentColor" />
-              Meet your goal buddy
-            </span>
-            <h1>
-              Make a resolution
-              <br />
-              you’ll <em>actually</em> love<span>.</span>
-            </h1>
-            <p>
-              Hi, I’m Pal! Tell me a little about yourself and I’ll help you plan a year you can look forward
-              to.
-            </p>
-            <Link className="magic" href={url}>
-              {label}
-              <ArrowRight strokeWidth={2.6} />
-            </Link>
-            <div className="perks">
-              {['Free', 'No signup', 'Typing optional'].map((t) => (
-                <span key={t}>
-                  <Check size={16} strokeWidth={3.5} />
-                  {t}
-                </span>
-              ))}
+        <section className="trailhead">
+          <Image
+            src="/trail.webp"
+            className="landscape"
+            alt="Pal, map in hand, on a winding trail up a mountain"
+            width={1983}
+            height={793}
+            preload
+            unoptimized
+          />
+          <div className="home-width">
+            <div className="hero-text">
+              <div className="season">
+                <Flag size={16} fill="currentColor" />
+                {plan ? 'Welcome back' : [year, 'Resolution planner'].filter(Boolean).join(' ')}
+              </div>
+              <h1>
+                {plan ? (
+                  <>
+                    Ready for your
+                    <br />
+                    <em>next step?</em>
+                  </>
+                ) : (
+                  <>
+                    Make a resolution
+                    <br />
+                    you’ll <em>actually keep.</em>
+                  </>
+                )}
+              </h1>
+              <p>
+                {plan ? (
+                  <>
+                    <strong>{plan.title}</strong>
+                    <br />
+                    {pace?.title ??
+                      (plan.companion?.finished ? 'You reached your finish!' : 'Your plan is right here.')}
+                  </>
+                ) : (
+                  'Hi, I’m Pal! Let’s turn your goal into a weekly plan that fits your life, even on the busy days.'
+                )}
+              </p>
+              <Link className="magic" href={url}>
+                {label}
+                <ArrowRight strokeWidth={2.6} />
+              </Link>
+              <div className="perks">
+                {(plan || draft || building
+                  ? ['Saved in this browser']
+                  : ['Free', 'No sign-up', 'About a minute']
+                ).map((t) => (
+                  <span key={t}>
+                    <Check size={16} strokeWidth={3.2} />
+                    {t}
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
-          <div className="desk-scene">
-            <div className="sun" />
-            <svg viewBox="0 0 620 455" className="trail" aria-hidden="true">
-              <path
-                d="M75 264C-46 231 26 64 85 112S10 176 77 75Q103 38 167 53M470 58Q552 29 548 98T604 173"
-                fill="none"
-                stroke="#d6b48d"
-                strokeWidth="2.4"
-                strokeDasharray="7 9"
-                strokeLinecap="round"
-              />
-              <g fill="#8862eb">
-                <path d="M146 52l41-13-13 37-9-16z" />
-                <path d="M165 60l22-21-17 24-4 9z" fill="#5536b2" />
-              </g>
-              <path
-                d="M493 39l9-22m4 31 19-15m-13 29 22-3"
-                stroke="#fd826b"
-                strokeWidth="7"
-                strokeLinecap="round"
-              />
-            </svg>
-            <Image
-              src="/desk.webp"
-              alt="Pal in a top hat, ready to sketch out a plan at his desk"
-              width={1536}
-              height={1024}
-              priority
-              unoptimized
-            />
-          </div>
         </section>
-        {!resume && (
-          <section className="starters" aria-labelledby="topic-title">
-            <h2 id="topic-title">Or pick a starting point</h2>
-            <div className="starter-grid">
-              {topics.slice(0, 6).map((t, i) => (
-                <Link href={'/start?topic=' + i} key={t} className={'topic tone-' + i}>
-                  <Toy name={objects[i]} />
-                  {t}
+        <div className="home-width">
+          {!plan && (
+            <section className="starters" aria-labelledby="topic-title">
+              <div className="starter-title">
+                <h2 id="topic-title">Pick a starting point</h2>
+                <Link href="/quick?shuffle=1">
+                  <Dices size={21} />
+                  Surprise me
                 </Link>
-              ))}
+              </div>
+              <div className="starter-grid">
+                {topics.slice(0, 6).map((t, i) => (
+                  <Link href={'/quick?topic=' + i} key={t} className={'topic tone-' + i}>
+                    <Toy name={objects[i]} />
+                    <span>{t}</span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+          <section id="how-it-works" className="explain">
+            <div>
+              <h2>How it works</h2>
+              <ol>
+                <li>
+                  <b>Find something worth repeating</b>Choose a habit or write your own. For a project, a
+                  specific target or a little discovery, try Pal’s guided quiz.
+                </li>
+                <li>
+                  <b>Try it on for a week</b>Pick days that work, set a cue and see how your time adds up.
+                  Decide what you’ll do when life gets in the way.
+                </li>
+                <li>
+                  <b>Come back, even after a break</b>Start a timed session, log what you did and see what
+                  it’ll take to finish. Your progress stays in this browser.
+                </li>
+              </ol>
+              {!plan && (
+                <Link className="quiz-link" href="/start">
+                  <Sparkles size={18} />
+                  Take the AI quiz · 12–20 questions
+                  <ArrowRight size={18} />
+                </Link>
+              )}
+            </div>
+            <div className="example-page" id="examples">
+              <div className="sample-toolbar">
+                <span>
+                  Example plan · {example + 1} of {examples.length}
+                </span>
+                <button
+                  aria-label="Previous example"
+                  onClick={() => show((example + examples.length - 1) % examples.length)}
+                >
+                  <ChevronLeft />
+                </button>
+                <button aria-label="Next example" onClick={() => show((example + 1) % examples.length)}>
+                  <ChevronRight />
+                </button>
+              </div>
+              <article key={title} aria-live="polite">
+                <Toy name={prop} />
+                <h3>{title}</h3>
+                <p>{aim}</p>
+                <strong>On a busy day</strong>
+                <p>{fallback}</p>
+                {!plan && (
+                  <Link href={'/quick?idea=' + idea}>
+                    Make it mine <ArrowRight size={18} />
+                  </Link>
+                )}
+              </article>
             </div>
           </section>
-        )}
-        <section id="how-it-works" className="explain">
-          <div>
-            <h2>How it works</h2>
-            <ol>
-              <li>
-                <b>Find your spark</b>Use your own words or tap an idea. You can start without a goal in mind.
-              </li>
-              <li>
-                <b>Make it yours</b>I’ll ask 12 to 20 questions and build a plan around what you love, what
-                you have and the time you can spare.
-              </li>
-              <li>
-                <b>Come back as you go</b>Mark real attempts, collect little rewards and adjust your next step
-                on busy weeks.
-              </li>
-            </ol>
-          </div>
-          <div className="sample">
-            <div className="sample-tools">
-              <span>Example plan</span>
-              <button
-                aria-label="Previous example"
-                onClick={() => show((example + examples.length - 1) % examples.length)}
-              >
-                <ChevronLeft />
-              </button>
-              <button aria-label="Next example" onClick={() => show((example + 1) % examples.length)}>
-                <ChevronRight />
-              </button>
+          <aside className="founder">
+            <Image src="/desk.webp" alt="" width={220} height={147} unoptimized />
+            <div>
+              <h2>Hi, I’m Dylan.</h2>
+              <p>
+                I first made Resolution Pal on parental leave because I love a good resolution. I hope Pal
+                helps you find one that makes you look forward to the year ahead.
+              </p>
             </div>
-            <article key={title} aria-live="polite">
-              <Toy name={prop} />
-              <h3>{title}</h3>
-              <p>{why}</p>
-              <strong>{move}</strong>
-            </article>
-          </div>
-        </section>
-        <aside className="origin">
-          <Pal mood="cheer" />
-          <div>
-            <h2>Hi, I’m Dylan.</h2>
-            <p>
-              I first made Resolution Pal on parental leave because I love a good resolution. I hope Pal helps
-              you find one that makes you look forward to the year ahead.
-            </p>
-          </div>
-          <Link href={url} className="magic">
-            {resume ? label : 'Let’s go'}
-            <ArrowRight />
-          </Link>
-        </aside>
+            <Link href={url} className="magic">
+              {label}
+              <ArrowRight />
+            </Link>
+          </aside>
+          <Restore />
+        </div>
       </main>
       <Footer />
     </div>

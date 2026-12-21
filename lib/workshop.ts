@@ -372,6 +372,8 @@ export function savePitch(current: SavedJourney, w: Workshop, plan: ResolutionPl
   return {
     ...current,
     workshop: w,
+    quick: undefined,
+    quickDraft: undefined,
     adaptive: undefined,
     plan: { ...plan, companion: { accepted: false } },
     intake: { ...current.intake, goal: plan.title, startDate: w.date!, minutesPerWeek: w.minutes! },

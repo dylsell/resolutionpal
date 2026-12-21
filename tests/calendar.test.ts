@@ -165,3 +165,66 @@ describe('iCalendar reminder export', () => {
       .toThrow('valid plan start date');
   });
 });
+
+describe('practice calendar', () => {
+  const habit: ResolutionPlan = {
+    ...yearPlan,
+    goal: { kind: 'weeks', activity: 'Private sketching', minutes: 5, sessions: 3, count: 40 },
+  };
+  const preferences = {
+    ...fridayEvening, includeWeekly: true,
+    practice: { weekdays: [0, 5, 6, 6], time: '08:15' },
+  };
+
+  it('starts one series per chosen day and stops after 52 full weeks', () => {
+    const schedule = buildReminderSchedule(habit, intake, preferences, beforeStart);
+    expect(schedule.practice).toEqual([
+      { date: '2027-01-01', count: 52, weekday: 5, time: '08:15', minutes: 5 },
+      { date: '2027-01-02', count: 52, weekday: 6, time: '08:15', minutes: 5 },
+      { date: '2027-01-03', count: 52, weekday: 0, time: '08:15', minutes: 5 },
+    ]);
+    expect(schedule.weekly?.count).toBe(53);
+    const afterToday = buildReminderSchedule(habit, intake, preferences, new Date(2027, 0, 1, 8, 15, 1));
+    expect(afterToday.practice?.map(s => [s.date, s.count])).toEqual([
+      ['2027-01-02', 52], ['2027-01-03', 52], ['2027-01-08', 51],
+    ]);
+    expect(afterToday.weekly?.date).toBe('2027-01-01');
+  });
+
+  it('merges sessions with check-ins and checkpoints without disclosing goal text', () => {
+    const ics = calendarAsIcs(habit, intake, preferences, beforeStart);
+    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(8);
+    expect(new Set(ics.match(/^UID:.*$/gm)).size).toBe(8);
+    const sessions = ics.split('BEGIN:VEVENT').filter(event => event.includes('Practice time'));
+    expect(sessions).toHaveLength(3);
+    expect(sessions[0]).toContain('DTSTART:20270101T081500\r\nDURATION:PT5M\r\nRRULE:FREQ=WEEKLY;BYDAY=FR;COUNT=52');
+    for (const session of sessions) {
+      expect(session).toContain('URL:https://resolutionpal.com/plan\r\n');
+      expect(session).toContain('CLASS:PRIVATE');
+      expect(session).toContain('BEGIN:VALARM');
+    }
+    expect(ics).not.toMatch(/sketch|kitchen|private first project/i);
+  });
+
+  it('allows a session to be the only reminder and drops unavailable sessions', () => {
+    const simple = { ...habit, maintenance: undefined, yearPath: undefined };
+    const onlyPractice = { ...preferences, includeWeekly: false };
+    const end = new Date(2027, 11, 26, 8, 15);
+    const ics = calendarAsIcs(simple, intake, onlyPractice, end);
+    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(1);
+    expect(ics).toContain('DTSTART:20271226T081500\r\nDURATION:PT5M\r\nRRULE:FREQ=WEEKLY;BYDAY=SU;COUNT=1');
+    expect(() => calendarAsIcs(simple, intake, onlyPractice, new Date(2027, 11, 26, 8, 16))).toThrow('no upcoming');
+    expect(buildReminderSchedule(habit, intake, fridayEvening, beforeStart).practice).toBeUndefined();
+    expect(buildReminderSchedule(plan, intake, preferences, beforeStart).practice).toBeUndefined();
+    const done = { ...habit, companion: { finished: true } };
+    expect(buildReminderSchedule(done, intake, preferences, beforeStart).practice).toBeUndefined();
+  });
+
+  it('rejects malformed days, times and durations before calendar generation', () => {
+    for (const practice of [{ weekdays: [2.5], time: '06:00' }, { weekdays: [1], time: '06:00\r\nBEGIN:VTODO' }]) {
+      expect(() => calendarAsIcs(habit, intake, { ...fridayEvening, practice }, beforeStart)).toThrow('valid practice');
+    }
+    const badDuration = { ...habit, goal: { ...habit.goal!, minutes: -1 } };
+    expect(() => calendarAsIcs(badDuration, intake, preferences, beforeStart)).toThrow('valid practice duration');
+  });
+});

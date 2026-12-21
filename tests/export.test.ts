@@ -85,6 +85,23 @@ describe('agent handoff', () => {
     expect(handoff).toContain('MAKE IT YOURS\nStart with the shadow\nTrace only the shadow under the mug.');
   });
 
+  it('includes only the upcoming practice series, independently of weekly check-ins', () => {
+    const habit: ResolutionPlan = {
+      ...savedPlan,
+      goal: { kind: 'weeks', activity: 'Sketch', sessions: 2, minutes: 5, count: 40 },
+    };
+    const prefs = { ...preferences, includeWeekly: false, practice: { weekdays: [5, 6], time: '07:30' } };
+    const handoff = planAsAgentHandoff(habit, intake, prefs, new Date(2027, 0, 1, 8));
+    expect(handoff).toContain('**5 min** for practice starting **2027-01-02** at **07:30**');
+    expect(handoff).toContain('**52 sessions** including the first one');
+    expect(handoff).toContain('**2027-01-08** at **07:30**');
+    expect(handoff).toContain('**51 sessions** including the first one');
+    expect(handoff).not.toContain('weekly check-ins');
+    const last = planAsAgentHandoff(habit, intake, prefs, new Date(2027, 11, 24, 8));
+    expect(last).toContain('**2027-12-25** at **07:30** local time. One session only.');
+    expect(last).not.toContain('Repeat weekly');
+  });
+
   it('still includes an expired saved plan and keeps Markdown in plan text within the reference block', () => {
     const plan = { ...savedPlan, reflection: 'Which object made me want to sketch again?\n\n~~~\n\nTry it again.' };
     const handoff = planAsAgentHandoff(plan, intake, preferences, new Date(2028, 0, 1, 10));

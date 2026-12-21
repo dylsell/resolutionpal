@@ -46,6 +46,7 @@ export type YearCheckInOutcome = 'met' | 'retry' | 'change';
 export type YearProgress = { checkIns: { throughMonth: number; outcome: YearCheckInOutcome }[] };
 
 export type ResolutionPlan = {
+  lastSessionDay?: string;
   title: string;
   resolution: string;
   why: string;
@@ -107,13 +108,15 @@ export type SavedJourney = {
   plan: ResolutionPlan | null;
   adaptive?: AdaptiveJourney;
   workshop?: import("./workshop").Workshop;
+  quick?: import('./quick-plan').QuickInput;
+  quickDraft?: { input: import('./quick-plan').QuickInput; step: 2 | 3 };
 };
 
 export type ApiError = { error: string; code: string; retryAfter?: number };
 
 export const funnelEvents = [
   'visit', 'start', 'interview_complete', 'plan_complete', 'copy', 'print', 'share', 'clear',
-  'first_step_done', 'first_practice_attempted', 'first_practice_week_one', 'smaller_attempted', 'pitch_accepted', 'pitch_changed', 'week_checked', 'week_attempt', 'week_little', 'week_return', 'stage_met', 'week_adjusted',
+  'first_step_done', 'first_practice_attempted', 'first_practice_week_one', 'smaller_attempted', 'pitch_accepted', 'pitch_changed', 'quick_start', 'quick_saved', 'session_opened', 'session_logged', 'target_reached', 'week_checked', 'week_attempt', 'week_little', 'week_return', 'stage_met', 'week_adjusted',
 ] as const;
 
 export type FunnelEvent = (typeof funnelEvents)[number];

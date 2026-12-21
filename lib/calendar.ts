@@ -2,14 +2,30 @@ import { completedGoal } from './workshop';
 import { localDate } from './dates';
 import type { Intake, ResolutionPlan } from './types';
 
-export type ReminderPreferences = { weekday: number; time: string; includeWeekly?: boolean };
+export type ReminderPreferences = {
+  weekday: number;
+  time: string;
+  includeWeekly?: boolean;
+  practice?: { weekdays: number[]; time: string };
+};
+
+type Recurrence = { date: string; count: number };
+type ReminderSchedule = {
+  endDate: string;
+  kickoff: string | null;
+  weekly: Recurrence | null;
+  practice?: (Recurrence & { weekday: number; time: string; minutes: number })[];
+  reviews: { date: string; title: string; detail: string }[];
+};
 
 export const REMINDER_DURATION_MINUTES = 10;
 
 const DAY_MS = 86_400_000;
 const WEEK_MS = 7 * DAY_MS;
 const WEEKDAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
-const TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+export function validReminderTime(value: string) {
+  return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
 
 // Treat date-only values as calendar days. DST never changes the number of
 // days between dates, even though it changes the hours between local midnights.
@@ -54,28 +70,53 @@ export function buildReminderSchedule(
   intake: Intake,
   preferences: ReminderPreferences,
   now = new Date(),
-) {
-  const { weekday, time } = preferences;
-  if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6 || !TIME_PATTERN.test(time)) {
+): ReminderSchedule {
+  const { weekday, time, practice } = preferences;
+  const validDay = (n: number) => Number.isInteger(n) && n >= 0 && n < WEEKDAYS.length;
+  if (!validDay(weekday) || !validReminderTime(time)) {
     throw new RangeError('Choose a valid reminder day and time.');
+  }
+  if (practice && (!Array.isArray(practice.weekdays) || !practice.weekdays.every(validDay)
+      || !validReminderTime(practice.time))) {
+    throw new RangeError('Choose valid practice days and a time.');
   }
   const start = parseCalendarDay(intake.startDate);
   const today = parseCalendarDay(localDate(now));
   const kickoff = start >= today ? dateKey(start) : null;
   if (completedGoal(plan)) {
-    return { endDate: today < start ? dateKey(start) : dateKey(today), weekly:null,kickoff:null,reviews:[] };
+    return { endDate: today < start ? dateKey(start) : dateKey(today), weekly: null, kickoff: null, reviews: [] };
   }
   if (plan.yearPath === null) {
     return { endDate: dateKey(shiftDay(start, 1)), weekly: null, kickoff, reviews: [] };
   }
   const end = shiftMonths(start, 12);
   const anchor = start > today ? start : today;
-  const offset = (weekday - anchor.getUTCDay() + 7) % 7;
-  let first = shiftDay(anchor, offset);
-  const [hour, minute] = time.split(':').map(Number);
-  const reminderSeconds = (hour * 60 + minute) * 60;
   const localSeconds = (now.getHours() * 60 + now.getMinutes()) * 60 + now.getSeconds() + now.getMilliseconds() / 1000;
-  if (first.valueOf() === today.valueOf() && reminderSeconds < localSeconds) first = shiftDay(first, 7);
+  function recurrence(day: number, at: string, until: Date): Recurrence | null {
+    const offset = (day - anchor.getUTCDay() + 7) % 7;
+    let first = shiftDay(anchor, offset);
+    const [hour, minute] = at.split(':').map(Number);
+    const reminderSeconds = (hour * 60 + minute) * 60;
+    if (first.valueOf() === today.valueOf() && reminderSeconds < localSeconds) first = shiftDay(first, 7);
+    if (first >= until) return null;
+    return { date: dateKey(first), count: Math.ceil((until.valueOf() - first.valueOf()) / WEEK_MS) };
+  }
+
+  // Practice days count across exactly 52 weeks, even in leap years. A separate
+  // series per weekday can skip today's session without dropping the others.
+  const sessions: NonNullable<ReminderSchedule['practice']> = [];
+  if (practice && plan.goal?.kind === 'weeks') {
+    const minutes = plan.goal.minutes;
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1200) {
+      throw new RangeError('Choose a valid practice duration.');
+    }
+    const limit = shiftDay(start, 52 * 7);
+    for (const day of new Set(practice.weekdays)) {
+      const series = recurrence(day, practice.time, limit);
+      if (series) sessions.push({ ...series, weekday: day, time: practice.time, minutes });
+    }
+    sessions.sort((a, b) => a.date.localeCompare(b.date));
+  }
 
   const reviews: { date: string; title: string; detail: string }[] = [];
   if (plan.yearPath) {
@@ -117,9 +158,8 @@ export function buildReminderSchedule(
   const includeWeekly = preferences.includeWeekly ?? (plan.yearPath === undefined);
   return {
     endDate: dateKey(end),
-    weekly: includeWeekly && first < end
-      ? { date: dateKey(first), count: Math.ceil((end.valueOf() - first.valueOf()) / WEEK_MS) }
-      : null,
+    weekly: includeWeekly ? recurrence(weekday, time, end) : null,
+    ...(sessions.length && { practice: sessions }),
     kickoff,
     reviews,
   };
@@ -168,8 +208,8 @@ export function calendarAsIcs(
   preferences: ReminderPreferences,
   now = new Date(),
 ) {
-  const { kickoff, weekly, reviews } = buildReminderSchedule(plan, intake, preferences, now);
-  if (!kickoff && !weekly && reviews.length === 0) throw new RangeError('This plan has no upcoming reminders.');
+  const { kickoff, weekly, reviews, practice = [] } = buildReminderSchedule(plan, intake, preferences, now);
+  if (!kickoff && !weekly && !practice.length && !reviews.length) throw new RangeError('This plan has no upcoming reminders.');
 
   const dtstamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
   const fingerprint = planFingerprint(plan, intake);
@@ -223,6 +263,15 @@ export function calendarAsIcs(
         `DTSTART:${compactDate(weekly.date)}T${time}00`,
         `DURATION:PT${REMINDER_DURATION_MINUTES}M`,
         `RRULE:FREQ=WEEKLY;BYDAY=${WEEKDAYS[preferences.weekday]};COUNT=${weekly.count}`,
+      ], true);
+  }
+  for (const session of practice) {
+    const time = session.time.replace(':', '');
+    addEvent(`practice-${session.weekday}-${time}-${session.minutes}`, 'Resolution Pal: Practice time',
+      'Open your saved plan for the next step or try the smaller version.', [
+        `DTSTART:${compactDate(session.date)}T${time}00`,
+        `DURATION:PT${session.minutes}M`,
+        `RRULE:FREQ=WEEKLY;BYDAY=${WEEKDAYS[session.weekday]};COUNT=${session.count}`,
       ], true);
   }
   for (const review of reviews) {

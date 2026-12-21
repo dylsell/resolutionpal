@@ -30,12 +30,15 @@ async function flow(n, width) {
   await fits(pg);
   if (n <= 2) await save(pg, 'home-' + width);
   if (n === 6) {
-    await pg.locator('.hero-text .magic').click();
+    await pg.locator('.mast-action').click();
     await pg
       .locator('.own textarea')
       .fill('I would like to sketch architectural shadows in my neighborhood.');
     await pg.locator('.own button').click();
-  } else await pg.locator('.topic').nth(n).click();
+  } else {
+    await pg.locator('.mast-action').click();
+    await pg.locator('.picks.topics button').nth(n).click();
+  }
   const last = n === 6 ? 20 : 12;
   if (n === 6) {
     // Exercise the longest possible interview with synthetic missing decisions.
@@ -184,8 +187,10 @@ async function flow(n, width) {
       .getByText(/^0 \/ /)
       .waitFor();
     await click(pg, log);
+    await click(pg,'Roadmap');
     await pg.locator('.year-checkpoint-response summary').click();
     await click(pg, 'I reached it');
+    await click(pg, 'Today');
     await click(pg, 'I got stuck');
     await pg.getByText('Rethink this step with Pal').click();
     await click(pg, 'Too little time');
@@ -199,9 +204,11 @@ async function flow(n, width) {
     await click(pg, 'Made a resolution');
     await pg.locator('.trophies summary').click();
     assert.equal((await saved(pg)).plan.companion.weeks.length, 1);
+    await click(pg,'Roadmap');
     if (n === 2) await pg.locator('.action-completion button').first().click();
     await pg.locator('.now-card .action-completion button').first().click();
     assert.ok((await saved(pg)).plan.firstWeekProgress.firstPracticeOn);
+    await click(pg,'Reminders');
     await pg.getByRole('checkbox', { name: 'Include a weekly check-in' }).check();
     for (const which of ['.plan-export-calendar', '.plan-export-actions .button-outline']) {
       const [file] = await Promise.all([pg.waitForEvent('download'), pg.locator(which).click()]);
@@ -221,6 +228,7 @@ async function flow(n, width) {
   if (n === 2) await pg.pdf({ path: folder + '/resolution.pdf', format: 'A4', printBackground: true });
   await fits(pg);
   pg.on('dialog', (d) => d.accept());
+  if (n === 5) await click(pg,'Reminders');
   await click(pg, 'Clear my plan');
   await pg.getByText('Question 1', { exact: true }).waitFor();
   assert.ok(!(await saved(pg))?.plan);

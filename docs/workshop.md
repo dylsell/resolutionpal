@@ -2,7 +2,7 @@
 
 ## Interview and release behavior
 
-A topic on the home page is answer one. The visitor answers ten to eighteen discovery questions, makes an explicit weekly time choice after choosing a vision for the year and picks a start date at the end. This makes twelve to twenty questions. The review, optional search, reveal, revisions and weekly reports are separate actions. The plan endpoint requires a complete plan in this mode. It cannot ask a twenty-first question.
+Choose **Take the quiz** to open `/start`. The first topic chosen there is answer one. Home page topic cards open the [quick planner](planner.md). The visitor answers ten to eighteen discovery questions, makes an explicit weekly time choice after choosing a vision for the year and picks a start date at the end. This makes twelve to twenty questions. The review, optional search, reveal, revisions and weekly reports are separate actions. The plan endpoint requires a complete plan in this mode. It cannot ask a twenty-first question.
 
 In v3.4 a new interview uses `guided`. Short replies and tappable examples share the same question. We count every question offering a text reply toward the 60% cap, even when a suggestion is tapped. The UI, local draft checks and both API routes share the same budget. Each limit uses the shortest possible completed interview given the current turn. A twelve-question interview has at most seven open prompts. At twenty, the maximum is twelve. Time, date, the year choice and the target stay multiple choice.
 

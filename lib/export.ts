@@ -30,7 +30,7 @@ export function planAsText(plan: ResolutionPlan, intake: Intake): string {
       (plan.goal.kind === 'weeks' ? 'weeks at my target' : plan.goal.unit) + ' logged',
       ...(plan.companion?.tallies?.length ? ['MY WEEKLY TOTALS\n' + plan.companion.tallies.map(t =>
         addDays(intake.startDate, t.week * 7) + ' · ' + t.amount + ' ' +
-        (plan.goal?.kind === 'weeks' ? 'days' : plan.goal?.kind === 'total' ? plan.goal.unit : '')).join('\n')] : []),
+        (plan.goal?.kind === 'weeks' ? 'days' + (t.sessions ? ' (target ' + t.sessions + ' × ' + t.minutes + ' min)' : '') : plan.goal?.kind === 'total' ? plan.goal.unit : '')).join('\n')] : []),
     ] : []),
     ...(plan.chosenResource ? [`MY FIRST STEP RESOURCE\n${plan.chosenResource.title}\n${plan.chosenResource.sourceUrl}`] : []),
     ...(!plan.chosenResource && plan.resourceBrief ? [

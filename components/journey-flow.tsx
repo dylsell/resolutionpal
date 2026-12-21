@@ -432,6 +432,9 @@ export default function JourneyFlow() {
             {error && (
               <div role="alert" className="notice error-notice">
                 {error}
+                {isNew && (
+                  <p><Link href={topic >= 0 && topic < 6 ? '/quick?topic=' + topic : '/quick'} className="quiz-exit">Build a plan without AI <ArrowRight size={16} /></Link></p>
+                )}
               </div>
             )}
             {busy === 'plan' ? (
@@ -716,6 +719,7 @@ export default function JourneyFlow() {
             Pal uses AI to personalize your plan.{' '}
             {storageWarning ? 'Keep this tab open.' : 'Saved in this browser.'}
           </span>
+          {!journey.plan && <Link href="/quick">Switch to the quick planner</Link>}
           {journey.plan && <Link href="/plan">Back to my plan</Link>}
           {!busy && !!turns[0].answer && (
             <button

@@ -1,4 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { CalendarPlus, ChevronRight, Play, Sprout, Timer } from 'lucide-react';
+import { goalProgress } from '@/lib/goal';
+import { sessionInfo } from '@/lib/session';
+import type { QuickInput } from '@/lib/quick-plan';
+import Link from 'next/link';
 import GoalMeter from './goal-meter';
 import { Pal, Toy } from './pal';
 import type { Intake, ResolutionPlan } from '@/lib/types';
@@ -27,7 +32,15 @@ export default function WeeklyVisit({
   plan,
   intake,
   update,
+  quick,
+  openSession,
+  roadmap,
+  reminders,
 }: {
+  quick?: QuickInput;
+  openSession: (index: number, tiny: boolean, action?: string) => void;
+  roadmap: () => void;
+  reminders: () => void;
   plan: ResolutionPlan;
   intake: Intake;
   update: (c: Companion) => void;
@@ -60,7 +73,13 @@ export default function WeeklyVisit({
   const closed = finite
     ? !!companion.finished
     : today > yearCheckpointDate(startDate, 12) || !!(stages && !stage);
-  const missed = last && index - weekOf(startDate, last.day) > 1;
+  const missed = last
+    ? index - weekOf(startDate, last.day) > 1
+    : index > 0 && !plan.firstWeekProgress?.completed.length;
+  const reached =
+    plan.goal &&
+    plan.goal.kind !== 'once' &&
+    goalProgress(plan.goal, companion.tallies ?? []) >= plan.goal.count;
   const practice = plan.firstWeekProgress;
   const tried = !!(practice?.firstPracticeOn || practice?.smallerTriedOn);
   const wins = weeks.filter(attempted);
@@ -77,27 +96,42 @@ export default function WeeklyVisit({
     badges.push(['plant', 'Small steps']);
   if (returned) badges.push(['heart', 'Came back']);
   if (met.length) badges.push(['target', 'Reached a checkpoint']);
+  if (reached) badges.push(['robot', 'Reached my target']);
   if (closed) badges.push(['gift', 'Looked back']);
   const selected = badges.find(([item]) => item === companion.pin)?.[0] ?? badges.at(-1)?.[0];
-  const job = plan.firstWeek.find((_, i) => !practice?.completed.includes(i));
+  const jobIndex = plan.firstWeek.findIndex((_, i) => !practice?.completed.includes(i));
+  const job = plan.firstWeek[jobIndex];
   const lastOutcome = plan.yearProgress?.checkIns.at(-1)?.outcome;
   const next =
     (lastOutcome === 'change' ? stage?.adjustment : stage?.nextAttempt) ??
     plan.weeklyRoutine[0]?.action ??
     plan.minimumVersion;
+  const restart =
+    !reached &&
+    !!((missed && (!job || job.kind === 'practice')) || current?.outcome === 'stuck') &&
+    !current?.suggestion;
+  const first =
+    job &&
+    (index <= 0 || !practice?.firstPracticeOn) &&
+    !current?.suggestion &&
+    current?.outcome !== 'change';
+  const sessionIndex = first ? jobIndex : -1;
+  const { minutes, guide } = sessionInfo(plan, sessionIndex);
+  const start = today < startDate ? startDate : today;
+  const scheduled =
+    quick?.weekdays &&
+    Array.from({ length: 8 }, (_, i) => addDays(start, i)).find(
+      (d) => d !== plan.lastSessionDay && quick.weekdays!.includes(new Date(d + 'T12:00').getDay()),
+    );
   const focus =
-    current?.suggestion ??
-    (current?.outcome === 'stuck' || missed
-      ? plan.minimumVersion
-      : current?.outcome === 'change'
-        ? (stage?.adjustment ?? plan.obstaclePlan)
-        : current?.outcome === 'little'
-          ? plan.obstaclePlan
-          : current?.outcome === 'full'
-            ? next
-            : job && (index <= 0 || !tried)
-              ? job.title
-              : next);
+    current?.suggestion ?? (current?.outcome === 'change' ? (stage?.adjustment ?? plan.obstaclePlan) : next);
+  const action = first
+    ? job.title
+    : current?.suggestion
+      ? 'New approach'
+      : (stage?.title ?? 'Your next session');
+  const showResource = first && plan.resourceBrief && (plan.resourceBrief.actionIndex ?? 0) === jobIndex;
+  const startSession = (tiny: boolean) => openSession(sessionIndex, tiny, focus);
   function report(outcome: Weekly['outcome']) {
     if (active.current || current?.outcome === outcome) return;
     const c = recordWeek(plan, startDate, outcome, today);
@@ -141,30 +175,107 @@ export default function WeeklyVisit({
   }
   return (
     <section className="weekly no-print" id="check-in">
-      <div className="trophies">
-        <div className="prize" key={badges.length}>
-          <Pal
-            mood={busy ? 'think' : closed ? 'win' : current && attempted(current) ? 'cheer' : 'listen'}
-            pin={selected}
-          />
+      <div className="mission">
+        <div className="trophies">
+          <div className="prize" key={badges.length}>
+            <Pal
+              mood={
+                busy
+                  ? 'think'
+                  : closed || reached
+                    ? 'win'
+                    : current && attempted(current)
+                      ? 'cheer'
+                      : 'listen'
+              }
+              pin={selected}
+            />
+          </div>
+          <details>
+            <summary>
+              {badges.length} {badges.length === 1 ? 'keepsake' : 'keepsakes'}
+            </summary>
+            <p>Pick a pin for my hat</p>
+            {badges.map(([name, label]) => (
+              <button
+                disabled={busy}
+                aria-pressed={selected === name}
+                key={name}
+                onClick={() => update({ ...companion, pin: name })}
+              >
+                <Toy name={name} />
+                {label}
+              </button>
+            ))}
+          </details>
         </div>
-        <details>
-          <summary>
-            {badges.length} {badges.length === 1 ? 'keepsake' : 'keepsakes'}
-          </summary>
-          <p>Pick a pin for my hat</p>
-          {badges.map(([name, label]) => (
-            <button
-              disabled={busy}
-              aria-pressed={selected === name}
-              key={name}
-              onClick={() => update({ ...companion, pin: name })}
-            >
-              <Toy name={name} />
-              {label}
+        {closed ? (
+          <>
+            <h2>Look what you did!</h2>
+            <p>{plan.encouragement}</p>
+          </>
+        ) : (
+          <>
+            <span className="chapter">
+              <Timer size={17} />{' '}
+              {reached ? 'Target reached!' : restart ? 'A fresh start' : first ? 'Up next' : 'Next session'}
+            </span>
+            <h2>{restart ? 'Ease back in.' : reached ? 'You did it!' : action}</h2>
+            <p aria-live="polite">
+              {reached
+                ? 'Your goal is in the books. Come back for a bonus session whenever you like.'
+                : restart
+                  ? plan.minimumVersion
+                  : first
+                    ? (guide?.steps[0] ?? job.detail)
+                    : focus}
+            </p>
+            {showResource &&
+              (plan.chosenResource ? (
+                <a
+                  href={plan.chosenResource.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="resource-shortcut"
+                >
+                  {plan.chosenResource.title}
+                </a>
+              ) : (
+                <button className="resource-shortcut" onClick={roadmap}>
+                  Find what you need <ChevronRight size={17} />
+                </button>
+              ))}
+            <div className="launch-session">
+              {scheduled && scheduled <= yearCheckpointDate(startDate, 12) && (
+                <span>
+                  {scheduled === today ? 'Today' : formatDate(scheduled, true)} · {quick!.cue}
+                </span>
+              )}
+              {index < 0 && (
+                <small>Try it early. Your weekly tally begins {formatDate(startDate, true)}.</small>
+              )}
+              <button disabled={busy} className="magic" onClick={() => startSession(restart)}>
+                <Play fill="currentColor" size={18} /> {restart ? 'Try a tiny step' : 'Start session'} ·{' '}
+                {restart ? Math.min(2, minutes) : minutes} min
+              </button>
+              <button className="tiny-session" disabled={busy} onClick={() => startSession(!restart)}>
+                <Sprout size={19} />
+                {restart ? 'Do the full session' : 'Try a tiny step'} ·{' '}
+                {restart ? minutes : Math.min(2, minutes)} min
+              </button>
+            </div>
+          </>
+        )}
+        <div className="mission-links">
+          <button onClick={roadmap}>
+            View my steps <ChevronRight size={16} />
+          </button>
+          {!closed && (
+            <button onClick={reminders}>
+              <CalendarPlus size={16} /> Add to calendar
             </button>
-          ))}
-        </details>
+          )}
+        </div>
       </div>
       <div className="weekly-main">
         {plan.goal && plan.goal.kind !== 'once' && (
@@ -173,6 +284,8 @@ export default function WeeklyVisit({
             values={companion.tallies ?? []}
             index={index}
             start={startDate}
+            today={today}
+            minutesPerWeek={intake.minutesPerWeek}
             busy={busy}
             update={(week, amount) => {
               if (active.current) return;
@@ -186,121 +299,134 @@ export default function WeeklyVisit({
             }}
           />
         )}
-        {closed ? (
-          <>
-            <h2>{finite ? 'You reached your finish' : 'Your year in review'}</h2>
-            <p>
-              {tried ? 'You made a first attempt. ' : ''}You reported an attempt in {wins.length}{' '}
-              {wins.length === 1 ? 'week' : 'weeks'}
-              {stages ? ' and reached ' + met.length + ' of ' + stages.length + ' checkpoints' : ''}.
-            </p>
-            {stages && met.length > 0 && (
+        <div className="week-report">
+          {closed ? (
+            <>
+              <h2>{finite ? 'You reached your finish' : 'Your year in review'}</h2>
               <p>
-                Your highlights ·{' '}
-                {stages
-                  .slice(0, met.length)
-                  .map((s) => s.title)
-                  .join(' · ')}
+                {tried ? 'You made a first attempt. ' : ''}You reported an attempt in {wins.length}{' '}
+                {wins.length === 1 ? 'week' : 'weeks'}
+                {stages ? ' and reached ' + met.length + ' of ' + stages.length + ' checkpoints' : ''}.
               </p>
-            )}
-            <p>{plan.reflection}</p>
-          </>
-        ) : (
-          <>
-            <span className="chapter">
-              {index < 0
-                ? 'Starts ' + formatDate(startDate)
-                : 'Week ' + (index + 1) + ' · ' + formatDate(addDays(startDate, index * 7), true)}
-            </span>
-            <h2>
-              {index < 0
-                ? 'Ready when you are'
-                : missed
-                  ? 'Welcome back. Start here.'
-                  : current && attempted(current)
-                    ? current.outcome === 'little'
-                      ? 'Small steps matter.'
-                      : counted
-                        ? 'Progress saved!'
-                        : 'That counts. Keep going!'
-                    : current
-                      ? 'Let’s make this easier.'
-                      : 'How’s it going?'}
-            </h2>
-            {index >= 0 && (
-              <div
-                className="pulse"
-                role="group"
-                aria-label="How much of the activity did you try this week?"
-              >
-                {outcomes.map((outcome, i) =>
-                  counted && outcome === 'full' ? null : (
-                    <button
-                      key={outcome}
-                      disabled={busy}
-                      onClick={() => report(outcome)}
-                      aria-pressed={current?.outcome === outcome}
-                    >
-                      {labels[i]}
-                    </button>
-                  ),
-                )}
-              </div>
-            )}
-            <p className="weekly-focus" aria-live="polite">
-              <b>
-                {current?.suggestion
-                  ? 'New approach'
-                  : current?.outcome === 'stuck' || missed
-                    ? 'Smallest move'
-                    : 'Next up'}{' '}
-                ·{' '}
-              </b>
-              {focus}
-            </p>
-            {current && !attempted(current) && !current.suggestion && (
-              <details>
-                <summary>Rethink this step with Pal</summary>
+              {stages && met.length > 0 && (
                 <p>
-                  Choose what got in the way. Pal shares your current goal, step, time and obstacle with
-                  OpenAI.
+                  Your highlights ·{' '}
+                  {stages
+                    .slice(0, met.length)
+                    .map((s) => s.title)
+                    .join(' · ')}
                 </p>
-                <div className="pulse">
-                  {(Object.keys(obstacles) as (keyof typeof obstacles)[]).map((k) => (
-                    <button key={k} disabled={busy} onClick={() => rethink(k)}>
-                      {obstacles[k]}
-                    </button>
-                  ))}
+              )}
+              <p>{plan.reflection}</p>
+            </>
+          ) : (
+            <>
+              <span className="chapter">
+                {index < 0
+                  ? 'Starts ' + formatDate(startDate)
+                  : 'Week ' + (index + 1) + ' · ' + formatDate(addDays(startDate, index * 7), true)}
+              </span>
+              <h2>
+                {index < 0
+                  ? 'Ready when you are'
+                  : missed
+                    ? 'Welcome back. Start here.'
+                    : current && attempted(current)
+                      ? current.outcome === 'little'
+                        ? 'Small steps matter.'
+                        : counted
+                          ? 'Progress saved!'
+                          : 'That counts. Keep going!'
+                      : current
+                        ? 'Let’s make this easier.'
+                        : 'How’s it going?'}
+              </h2>
+              {index >= 0 && (
+                <div
+                  className="pulse"
+                  role="group"
+                  aria-label="How much of the activity did you try this week?"
+                >
+                  {outcomes.map((outcome, i) =>
+                    counted && outcome === 'full' ? null : (
+                      <button
+                        key={outcome}
+                        disabled={busy}
+                        onClick={() => report(outcome)}
+                        aria-pressed={current?.outcome === outcome}
+                      >
+                        {labels[i]}
+                      </button>
+                    ),
+                  )}
                 </div>
-                <p role="status">{busy ? 'Thinking…' : error}</p>
-              </details>
-            )}
-          </>
-        )}
-        {finite && index >= 0 && (
-          <button
-            className="quiet"
-            disabled={busy}
-            onClick={() => update({ ...companion, finished: !closed })}
-          >
-            {closed ? 'Reopen my project' : 'I finished my project'}
-          </button>
-        )}
-        {!!weeks.length && (
-          <details className="history">
-            <summary>My check-ins · {weeks.length}</summary>
-            {weeks
-              .slice()
-              .reverse()
-              .map((w) => (
-                <p key={w.day}>
-                  {formatDate(w.day, true)} ·{' '}
-                  {w.viaMeter ? 'Logged progress' : labels[outcomes.indexOf(w.outcome)]}
-                  {w.suggestion && ' · ' + w.suggestion}
+              )}
+              {(restart || current?.outcome === 'little') && (
+                <p className="weekly-focus" aria-live="polite">
+                  {plan.obstaclePlan}
                 </p>
-              ))}
-          </details>
-        )}
+              )}
+              {current?.outcome === 'change' && !current.suggestion && (
+                <p className="weekly-focus" aria-live="polite">
+                  {focus}
+                </p>
+              )}
+              {current?.suggestion && (
+                <p className="weekly-focus" aria-live="polite">
+                  {current.suggestion}
+                </p>
+              )}
+              {quick &&
+                !reached &&
+                (restart || current?.outcome === 'change' || current?.outcome === 'little') && (
+                  <Link className="resource-shortcut" href="/quick?edit=1">
+                    Adjust my schedule and keep my progress <ChevronRight size={16} />
+                  </Link>
+                )}
+              {current && !attempted(current) && !current.suggestion && (
+                <details>
+                  <summary>Rethink this step with Pal</summary>
+                  <p>
+                    Choose what got in the way. Pal shares your current goal, step, time and obstacle with
+                    OpenAI.
+                  </p>
+                  <div className="pulse">
+                    {(Object.keys(obstacles) as (keyof typeof obstacles)[]).map((k) => (
+                      <button key={k} disabled={busy} onClick={() => rethink(k)}>
+                        {obstacles[k]}
+                      </button>
+                    ))}
+                  </div>
+                  <p role="status">{busy ? 'Thinking…' : error}</p>
+                </details>
+              )}
+            </>
+          )}
+          {finite && index >= 0 && (
+            <button
+              className="quiet"
+              disabled={busy}
+              onClick={() => update({ ...companion, finished: !closed })}
+            >
+              {closed ? 'Reopen my project' : 'I finished my project'}
+            </button>
+          )}
+          {!!weeks.length && (
+            <details className="history">
+              <summary>My check-ins · {weeks.length}</summary>
+              {weeks
+                .slice()
+                .reverse()
+                .map((w) => (
+                  <p key={w.day}>
+                    {formatDate(w.day, true)} ·{' '}
+                    {w.viaMeter ? 'Logged progress' : labels[outcomes.indexOf(w.outcome)]}
+                    {w.suggestion && ' · ' + w.suggestion}
+                  </p>
+                ))}
+            </details>
+          )}
+        </div>
       </div>
     </section>
   );

@@ -1,8 +1,8 @@
 # Resolution Pal
 
-Pal guides you through 12–20 playful, adaptive questions, then pitches a personal resolution with a first session, a way to find what you need, and a path through the year. Revise the pitch, earn pins and check in on this device. Calendar reminders and a Markdown handoff are included. No account is required.
+Build a weekly habit in three steps or take the guided quiz for a more personal plan. Try the first session with a timer, save a two-minute fallback, and see how many weeks still fit after time away. Adjust the schedule, add calendar reminders or move the plan to another device with a backup. No account is required.
 
-See [Pal’s workshop](docs/workshop.md) for the new experience, local demo, and verification steps.
+See [the quick planner](docs/planner.md) for a walkthrough and browser checks. [Pal’s workshop](docs/workshop.md) covers the adaptive quiz, sample provider and guided scenarios.
 
 The 2026 rebuild is live at [resolutionpal.com](https://resolutionpal.com). It uses Next.js, TypeScript, React, Tailwind, and the OpenAI Responses API. Production deploys from `rebuild-2026` to a dedicated Render Node service. The original Flask implementation remains in Git history, and its replaced service is suspended.
 
@@ -16,7 +16,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Fill in a funded `OPENAI_API_KEY` and a random `RATE_LIMIT_SECRET` in `.env.local`. Open http://localhost:3007. The interface and example plan can be explored without a key; personalized generation requires one.
+Open http://localhost:3007. Quick planning, practice, progress and downloads work without an API key. For live guided questions, AI plans, coaching and resource search, set a funded `OPENAI_API_KEY` and a random `RATE_LIMIT_SECRET` in `.env.local`.
 
 ```sh
 npm run typecheck
@@ -27,8 +27,8 @@ npm run start -- --port 3007
 
 ## Data and operating limits
 
-- Drafts and finished plans stay in the visitor's browser. Clear them with **Clear my plan**. Browser storage is not encrypted and does not synchronize across devices.
-- Answers are sent through the server to OpenAI to generate questions and plans. The server does not save those answers or plans; Responses requests use `store: false`. Provider processing policies still apply.
+- Drafts and finished plans stay in the visitor's browser. Clear them with **Clear my plan**. Browser storage and downloaded JSON backups are unencrypted. There is no automatic sync. A restore replaces the current plan and draft after confirmation.
+- The quick planner builds the plan locally. Guided quiz answers are sent through the server to OpenAI to generate questions and plans. The server does not save those answers or plans; Responses requests use `store: false`. Provider processing policies still apply.
 - SQLite stores aggregate events, cost reservations, and rate-limit counters. Keep it on a persistent disk in production. Its unavailability stops generation rather than silently resetting the allowance.
 - The default AI allowance is $5 per UTC day and $15 per UTC month. Reservations include bounded retries and remain charged if the outcome is unknown. This is application accounting, not a guaranteed provider billing ceiling.
 - Run a single service instance. This release does not support distributed counters, accounts, email reminders, or public personal-plan links.

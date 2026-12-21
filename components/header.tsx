@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowUpRight, BookOpen, CircleHelp } from 'lucide-react';
+import { BookOpen, Sparkles } from 'lucide-react';
 import { version } from '../package.json';
 import { Toy } from './pal';
 
@@ -13,7 +13,6 @@ export function Header({ minimal = false, resume = false }: { minimal?: boolean;
           <Toy name="hat" />
           <span className="signature-wordmark">
             Resolution<span>Pal</span>
-            <small className="signature-version">{appVersion}</small>
           </span>
         </Link>
         {minimal ? (
@@ -23,18 +22,19 @@ export function Header({ minimal = false, resume = false }: { minimal?: boolean;
         ) : (
           <nav aria-label="Main navigation">
             <a href="#how-it-works" className="how-link">
-              <CircleHelp size={18} />
               How it works
+            </a>
+            <a href="#examples" className="how-link">
+              Example plans
             </a>
             <Link href={resume ? '/plan' : '/start'} className="mast-action">
               {resume ? (
                 <>
-                  <BookOpen size={18} />
-                  My plan
+                  <BookOpen size={18} /> My plan
                 </>
               ) : (
                 <>
-                  Get started <ArrowUpRight size={18} strokeWidth={2.6} />
+                  <Sparkles size={18} /> Take the quiz
                 </>
               )}
             </Link>
@@ -48,7 +48,7 @@ export function Footer() {
   return (
     <footer className="site-footer">
       <Link href="/" className="footer-brand">
-        Resolution Pal
+        Resolution Pal <small>{appVersion}</small>
       </Link>
       <p>Made for fresh starts, any day of the year.</p>
       <div>

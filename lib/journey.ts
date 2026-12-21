@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { validWorkshop, validCompanion } from './workshop';
+import { isQuickInput } from './quick-plan';
 import { validGoal } from './goal';
 import { localDate } from './dates';
 import { normalizeResourceQuery, safeResourceUrl } from './resources';
@@ -137,12 +138,15 @@ export function readJourney(): SavedJourney | null {
   const parsed: unknown = JSON.parse(saved);
   if (!validSaved(parsed)) return memoryJourney;
   if (memoryJourney && Date.parse(memoryJourney.updatedAt) >= Date.parse(parsed.updatedAt)) return memoryJourney;
+  if (parsed.plan?.lastSessionDay !== undefined && !isDate(parsed.plan.lastSessionDay)) delete parsed.plan.lastSessionDay;
   if (parsed.plan?.yearProgress !== undefined && !isYearProgress(parsed.plan.yearProgress, parsed.plan.yearPath)) {
     delete parsed.plan.yearProgress;
   }
   if (parsed.workshop && !validWorkshop(parsed.workshop)) delete parsed.workshop;
   if (parsed.plan?.goal && !validGoal(parsed.plan.goal, parsed.intake.minutesPerWeek)) delete parsed.plan.goal;
   if (parsed.plan?.companion && !validCompanion(parsed.plan.companion)) delete parsed.plan.companion;
+  if (parsed.quick && !isQuickInput(parsed.quick)) delete parsed.quick;
+  if (parsed.quickDraft && (!isQuickInput(parsed.quickDraft.input) || ![2, 3].includes(parsed.quickDraft.step))) delete parsed.quickDraft;
   const adaptive: unknown = parsed.adaptive;
   if (!validAdaptive(adaptive, QUIZ_CONVERSATION_LENGTH)) {
     if (validAdaptive(adaptive, LEGACY_QUIZ_CONVERSATION_LENGTH)) {

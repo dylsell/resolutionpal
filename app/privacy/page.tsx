@@ -29,8 +29,8 @@ export default function PrivacyPage() {
         </p>
         <h2>How AI is used</h2>
         <p>
-          We send your choices and any optional sentences through our server to OpenAI when we generate
-          personalized follow-up questions and when you ask for a plan. If you request a revision, we include the
+          The quick planner builds your plan on this device. Your typed goals, cues, reasons, backup steps and timer data stay in this browser during planning and practice.
+          If you choose the guided quiz, we send your answers through our server to OpenAI to generate questions and a plan. If you request a revision, we include the
           previous recommendation. If you ask Pal to rethink a step at check-in, we send the current resolution,
           action, time budget, smaller alternative and selected obstacle. Ordinary check-ins stay in your browser.
           We ask OpenAI not to store the response as an application record. OpenAI may still retain data for abuse
@@ -52,7 +52,7 @@ export default function PrivacyPage() {
         <p>
           We use a security cookie and a hashed network identifier to limit abuse and spending. The server keeps
           request identifiers and rate-limit records for up to seven days, along with aggregate counts such as
-          plans created, reported first attempts, exports, errors, and AI usage. These records do not include your
+          plans created, sessions opened or logged, reported attempts, targets reached, exports, errors and AI usage. These records do not include your
           answer text or finished plan. We do not use advertising trackers. Our hosting and AI providers may
           maintain their own technical logs.
         </p>
@@ -61,6 +61,11 @@ export default function PrivacyPage() {
           “Share Resolution Pal” shares the website address, not your answers or plan. Copying, printing, and
           downloading happen in your browser. Calendar downloads contain reminder dates and general prompts. The
           agent handoff contains your finished plan. Review it before sharing it with another service.
+        </p>
+        <p>
+          A backup is an unencrypted file containing your plan, settings and check-ins. It omits the quiz transcript.
+          Keep it private. Restoring a file replaces the current plan and draft on this device after you confirm.
+          Your browser reads the file locally. Clearing the plan won’t delete any downloaded files or calendar entries.
         </p>
         <h2>A helpful starting point</h2>
         <p>
@@ -75,7 +80,7 @@ export default function PrivacyPage() {
           </a>
           .
         </p>
-        <p style={{ marginTop: 36, fontSize: 12 }}>Updated December 12, 2026.</p>
+        <p style={{ marginTop: 36, fontSize: 12 }}>Updated December 20, 2026.</p>
       </main>
       <Footer />
     </>

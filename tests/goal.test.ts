@@ -8,6 +8,7 @@ import {
   checkpointGoal,
   goalLabel,
   goalProgress,
+  keepHistory,
   setTally,
   validGoal,
   validTallies,
@@ -208,4 +209,18 @@ it('keeps open tabs without structured target metadata from asking the goal agai
   const restored = workshopQuestion.parse(request(routine));
   expect(restored.goal).toEqual(walk);
   expect(needsGoal(restored)).toBe(false);
+});
+
+
+it('preserves completed and partial weeks at the original pace across schedule changes', ()=>{
+  const old = { ...walk, sessions:3, minutes:10 };
+  const values = keepHistory([{week:0,amount:3},{week:1,amount:2},{week:3,amount:3}],old,3);
+  const newGoal = {...old,sessions:5};
+  expect(goalProgress(newGoal,values)).toBe(2);
+  expect(goalProgress({...old,sessions:2},values)).toBe(2);
+  const corrected = setTally(values,1,3);
+  expect(goalProgress(newGoal,corrected)).toBe(3);
+  expect(keepHistory(corrected,newGoal,5)).toEqual(corrected);
+  expect(validTallies([{week:0, amount:1, sessions:0, minutes:10}])).toBe(false);
+  expect(keepHistory([{week:3,amount:1}],old,3)).toEqual([{week:3,amount:1}]);
 });

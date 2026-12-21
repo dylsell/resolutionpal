@@ -79,24 +79,43 @@ export function adjustGoal(goal: Goal, direction: string | undefined, budget: nu
   return { ...goal, minutes };
 }
 
-export type Tally = { week: number; amount: number };
+// A previous target travels with the entry when a habit changes pace.
+export type Tally = { week: number; amount: number; sessions?: number; minutes?: number };
+export function keepHistory(
+  values: Tally[],
+  previous: Extract<Goal, { kind: 'weeks' }>,
+  currentWeek: number,
+) {
+  return values.map((t) => {
+    if (t.sessions || (t.week >= currentWeek && t.amount < previous.sessions)) return t;
+    return { ...t, sessions: previous.sessions, minutes: previous.minutes };
+  });
+}
 export function validTallies(values: Tally[]) {
   return (
     Array.isArray(values) &&
     values.length <= 53 &&
     new Set(values.map((v) => v?.week)).size === values.length &&
     values.every(
-      (v) => v && Number.isInteger(v.week) && v.week >= 0 && v.week <= 52 && within(v.amount, 1000000),
+      (v) =>
+        v &&
+        Number.isInteger(v.week) &&
+        v.week >= 0 &&
+        v.week <= 52 &&
+        within(v.amount, 1000000) &&
+        ((v.sessions === undefined && v.minutes === undefined) ||
+          (within(v.sessions!, 7) && within(v.minutes!, 1200))),
     )
   );
 }
 export function setTally(values: Tally[], week: number, amount: number) {
   const next = values.filter((v) => v.week !== week);
-  if (amount !== 0) next.push({ week, amount });
+  if (amount !== 0) next.push({ ...values.find((v) => v.week === week), week, amount });
   return validTallies(next) ? next.sort((a, b) => a.week - b.week) : values;
 }
 export function goalProgress(goal: Exclude<Goal, { kind: 'once' }>, values: Tally[]) {
-  if (goal.kind === 'weeks') return values.filter((v) => v.week < 52 && v.amount >= goal.sessions).length;
+  if (goal.kind === 'weeks')
+    return values.filter((v) => v.week < 52 && v.amount >= (v.sessions ?? goal.sessions)).length;
   return values.reduce((n, v) => n + v.amount, 0);
 }
 

@@ -7,14 +7,14 @@ import './workshop.css';
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://resolutionpal.com'),
-  title: { default: 'Resolution Pal — Make a resolution you’ll actually love', template: '%s · Resolution Pal' },
+  title: { default: 'Resolution Pal — Make a resolution you’ll actually keep', template: '%s · Resolution Pal' },
   description:
-    'A playful interview with Pal. One meaningful resolution. Make a personal plan for your first week and the year ahead. Free, with no signup.',
+    'Build a resolution around your week. Start a guided session, track your progress and make a comeback after busy days. Free, with no signup.',
   alternates: { canonical: '/' },
   openGraph: {
-    title: 'Make a resolution you’ll actually love',
+    title: 'Make a resolution you’ll actually keep',
     description:
-      'Meet Pal, your goal buddy. Tap through a playful interview and build a year you can look forward to.',
+      'Build a weekly plan with Pal, start a guided session and see your progress all year long.',
     url: 'https://resolutionpal.com',
     siteName: 'Resolution Pal',
     type: 'website',
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
   },
   robots: { index: true, follow: true },
 };
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#fbf7ef' };
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#e9f6ff' };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
