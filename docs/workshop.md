@@ -46,3 +46,11 @@ In a clean checkout with a privately configured OpenAI key in `.env.local`, run 
 Deploy only the verified revision through the existing Render service on `rebuild-2026`. Follow [the release runbook](release-runbook.md). Retain the persistent disk and existing budget settings. Verify the deployed commit, readiness, domain redirects, a complete journey and aggregate metrics. Roll back to the prior verified Node release if needed.
 
 The reporting script lists aggregate interview completion, generated plans, accepted pitches, revisions, attempts, check-ins, returns, adjustments and stage completions. Counts describe events. They cannot identify visitors or establish cohort retention.
+
+## Diagnosing generation failures
+
+Run `npm run metrics` in the service shell. Each rejected provider attempt increments `ai_followups_failure` or `ai_plan_failure`. An automatic retry can recover that request. The `_recovered` counter is a subset of successes. The `_exhausted` counter records a generation call that returned an error after retries ended. Budget, billing and storage errors can stop the request separately. These counts include no answer text.
+
+- `invalid_focus_ready` means the model proposed another question when the answers already supported a choice of goals. The retry asks only for those choices.
+- `invalid_focus_outcome` means an activity is still missing. A medium like “books” can guide a follow-up about genres or topics. The retry asks for that decision while there is still room in the interview.
+- `invalid_year_path` includes a mismatched roadmap type, invalid stages or invalid timing. Guided annual plans use the selected measurement and a fixed number of ordered stages. The app assigns quarterly dates for habits and cumulative goals. A project series has one evenly spaced deadline per project, rounded up to the next whole month. Existing plans keep their dates.

@@ -54,10 +54,10 @@ Give two or three short ordered steps someone could follow without having to fig
 For adjustIf, picture the normal setup and steps already done. Name one specific sign the person could still notice during the attempt. Give a different move they can do immediately under those same constraints, such as changing what they pay attention to, how they make the next move, or what they say next. Do not tell them to redo setup, repeat a step, use the busy-week version, or reschedule. For a finite outcome, help them decide whether it is finished or what the next necessary attempt is. Do not turn it into a recurring commitment once it is complete.
 For each weeklyRoutine row, give whole-number sessionsPerWeek and minutesPerSession. In the action, say the literal session dose, and in frequency say the literal count and when it happens. Make both match those numbers. For a one-time action use sessionsPerWeek 1 and say it happens once. Set minutesPerWeek to sessionsPerWeek times minutesPerSession. The sum of those products must fit the weekly time allowance.`;
 
-const yearPathInstructions = `
+const yearPathInstructions = (scheduled: boolean) => `
 Decide the resolution's scope separately from the first project or session. Choose year for an ongoing practice or a sequence, and whenever the user did not explicitly ask for one bounded result. A small first experiment and a user's first project choice do not mean they want to stop there. Only choose one_off if the original written goal or a dedicated horizon answer explicitly chooses a single finite commitment. In scopeEvidence, quote the finite boundary from that original written answer, or the whole dedicated horizon answer. Otherwise use null scopeEvidence.
 For year, write the title, first-person resolution, successMeasure, and cadence at the level of the user's year-long aim. Describe what a worthwhile year looks like. If the user picked a first project for a broader pursuit, leave the specific first object and its completion criterion out of the annual title, commitment and successMeasure. Preserve the scale and pace they actually chose, including an explicit number or interval. When they leave pace open, offer a manageable pace as a proposal and do not assume additional spending or resources. Keep firstWeek, firstSession and any resource lookup specific to the first project or practice. The commitment continues after that first result.
-For year return yearPath.stages with strictly increasing throughMonth values from 1 to 12, ending at 12. Months are measured from the start, regardless of the calendar month. Use four checkpoints by default, or match the user's cadence where it fits. For a project every two months, give six stages ending at months 2, 4, 6, 8, 10 and 12. Each stage needs a short title, one specific suggested project or ability, and a concrete check that can guide their decision about the next stage. Name the chosen first project in stage one. For a series of projects, give a distinct finished example at each project checkpoint. Draw variety from the broader activity and what the person enjoys. Unless they asked to specialize or iterate, later projects should be meaningfully different outcomes, connected by what they like, what they already have and a skill from the previous project. Leave room to switch one example if it no longer fits. For a regular practice, make the stages about strengthening or adapting it without inventing a sequence of projects. Keep each stage brief. Apply the main plan’s word limit to the core plan; write the additional roadmap as short stage titles, concrete examples and check-ins.
+For year return yearPath.stages ${scheduled ? 'in the exact order specified below, without dates.' : "with strictly increasing throughMonth values from 1 to 12, ending at 12. Use four checkpoints by default, or match the user's cadence where it fits. For a project every two months, give six stages ending at months 2, 4, 6, 8, 10 and 12."} Months are measured from the start, regardless of the calendar month. Each stage needs a short title, one specific suggested project or ability, and a concrete check that can guide their decision about the next stage. Name the chosen first project in stage one. For a series of projects, give a distinct finished example at each project checkpoint. Draw variety from the broader activity and what the person enjoys. Unless they asked to specialize or iterate, later projects should be meaningfully different outcomes, connected by what they like, what they already have and a skill from the previous project. Leave room to switch one example if it no longer fits. For a regular practice, make the stages about strengthening or adapting it without inventing a sequence of projects. Keep each stage brief. Apply the main plan’s word limit to the core plan; write the additional roadmap as short stage titles, concrete examples and check-ins.
 For one_off, return yearPath null, keep the chosen finite result, and give a concrete stop after it is achieved instead of creating a recurring goal.`;
 
 const annualQualityInstructions = `
@@ -76,7 +76,7 @@ function counterWrite(write: () => void) {
 function validationFailure(error: unknown) {
   if (error instanceof z.ZodError) {
     if (error.issues.some(issue => issue.path[0] === 'scope' || issue.path[0] === 'scopeEvidence')) return 'plan_scope';
-    if (error.issues.some(issue => issue.path.includes('yearPath'))) return 'year_path';
+    if (error.issues.some(issue => issue.path[0] === 'yearKind' || issue.path.includes('yearPath'))) return 'year_path';
     return error.issues.some(issue => issue.path.includes('firstSession')) ? 'first_session' : 'schema';
   }
   if (error instanceof SyntaxError) return 'invalid_json';
@@ -126,13 +126,15 @@ export async function generate<T, Result = T>(options: {
   maxTokens: number; reasoningEffort?: 'none' | 'low'; timeoutMs: number; attempts: number; store: QuotaStore;
   validate: (value: T) => Result;
   retryFeedback?: (category: string | undefined) => string | null;
+  retrySchema?: (category: string | undefined) => z.ZodType<T> | undefined;
 }): Promise<Result> {
   if (!process.env.OPENAI_API_KEY) throw new ServiceError('AI_UNAVAILABLE', 'Plan generation is not available yet. Your answers are saved in this browser. Please try again later.');
   const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, maxRetries: 0, timeout: options.timeoutMs });
   const input = JSON.stringify(options.input);
-  const format = zodTextFormat(options.schema, options.formatName);
+  let schema = options.schema;
   let retryFeedback = '';
   for (let attempt = 0; attempt < options.attempts; attempt++) {
+    const format = zodTextFormat(schema, options.formatName);
     const instructions = `${options.instructions}${retryFeedback}`;
     // Recalculate for every attempt, including repair feedback. A UTF-8 byte can require at most one token.
     const inputBound = Buffer.byteLength(instructions + input + JSON.stringify(format), 'utf8') + 2048;
@@ -154,10 +156,11 @@ export async function generate<T, Result = T>(options: {
         throw new Error('Incomplete model output');
       }
       if (!response.output_text) throw new Error('Missing model output');
-      const parsed = options.schema.parse(JSON.parse(response.output_text));
+      const parsed = schema.parse(JSON.parse(response.output_text));
       const result = options.validate(parsed);
       counterWrite(() => {
         options.store.event(`ai_${options.kind}_success`);
+        if (attempt > 0) options.store.event(`ai_${options.kind}_recovered`);
         options.store.event(`ai_${options.kind}_latency_ms`, 'direct', Date.now() - started);
       });
       return result;
@@ -192,8 +195,10 @@ export async function generate<T, Result = T>(options: {
       const feedback = options.retryFeedback?.(validation);
       if (feedback === null) break;
       retryFeedback = feedback ?? '';
+      schema = options.retrySchema?.(validation) ?? options.schema;
     }
   }
+  counterWrite(() => options.store.event(`ai_${options.kind}_exhausted`));
   throw new ServiceError('AI_UNAVAILABLE', 'Your plan could not be completed this time. Your answers are saved in this browser. Please try again.');
 }
 
@@ -413,7 +418,28 @@ Build around one recommendation the user can act on. Honor the accepted preview'
 If you need another choice, ask about the one decision that stops you from giving a genuinely helpful first attempt. Offer options with a tangible difference. When more than one credible option would work, recommend one and say why it fits rather than making the person research three possibilities. Use why to connect the choice to the experience they want and mention what this approach makes easier. A decisive change in taste, experience or access should change what you recommend or how to start. Avoid generic praise and ceremonial planning steps.
 The first actionable detail should remove a decision: name the item, example, material, line to say, movement to try or observable test they can actually use. Make the opening move satisfying in its own right. With an existing cue, put the action after that cue. If an obstacle reappears, pair it with one concrete next opportunity or easier version. Explain real technique without assuming an inventory item includes parts or services they never mentioned. For uncertain necessities, surface a quick, specific check and propose an available way to begin while they find what is missing. For an established work of art, published book, known language learning material or named public resource, you may propose a real named example if confident. Never present prices, stock, provider details, URLs or unverified local listings. Use a specific public query to help the person get or sample it. If someone otherwise has to search to start, say what to compare and name the constraint that rules out a bad fit.
 Honor an accepted first move that is already feasible. In firstWeek, put it first and classify it as practice if it teaches or tests part of the chosen activity. If a later step needs materials they do not own, put that acquisition after the useful first attempt. It may come first only when there is no meaningful attempt without it. An optional accessory, delivery, or bit of research should never postpone practice. If there is an accepted lookupTitle, recommend that exact named item in the acquisition action and brief. Give one useful way to sample or obtain it. For digital formats like an ebook, audiobook, or online tutorial use scope anywhere. Asking to try a library's digital catalog does not require physical proximity.
-Use yearKind project_series only if progress involves multiple separately finished projects. Use practice for an ongoing activity without a quota, milestone for progress toward a larger annual outcome, and null for a finite one-off or a clarification. A monthly practice cue does not require twelve roadmap stages. Keep the annual plan at the chosen cadence, and keep later work open to what the person learns. Give each stage a test whose outcome could change what they do next. In every stage, nextAttempt is the physical or practical next move if they're still working toward that test. For the first stage, it follows the first week's practice and avoids repeating its steps. Adjustment is a different doable move if the original approach is a poor fit. Make both specific to this project or practice, short, safe and doable within a usual session. No separate 30-, 60- or 90-day milestones or maintenance paragraphs. Give a short reflection only if it helps their next decision.`;
+Use yearKind project_series only if progress involves multiple separately finished projects. Use practice for a repeating activity measured in successful weeks, even with a numerical weekly target. Use milestone for progress toward a cumulative result. Use null for a finite one-off or a clarification. A monthly practice cue does not require twelve roadmap stages. Keep the annual plan at the chosen cadence, and keep later work open to what the person learns. Give each stage a test whose outcome could change what they do next. In every stage, nextAttempt is the physical or practical next move if they're still working toward that test. For the first stage, it follows the first week's practice and avoids repeating its steps. Adjustment is a different doable move if the original approach is a poor fit. Make both specific to this project or practice, short, safe and doable within a usual session. No separate 30-, 60- or 90-day milestones or maintenance paragraphs. Give a short reflection only if it helps their next decision.`;
+
+// A guided annual interview already chose the measurement and pace. Ask for
+// ordered coaching, then put the dates back before validating the complete plan.
+function guidedRoadmap(vision: Vision | undefined, goal: Goal | undefined) {
+  if (!vision || !goal || goal.kind === 'once' || vision.kind === 'single') return;
+  const kind = vision.kind === 'series' ? 'project_series' : vision.kind;
+  const count = kind === 'project_series' ? goal.count : 4;
+  if (count < 2 || count > 12) throw new ServiceError('INVALID_REQUEST', 'Please review your target.', 400);
+  const months = Array.from({ length: count }, (_, i) => Math.ceil(12 * (i + 1) / count));
+  const plan = adaptiveAnnualPlanResultModelSchema.shape.plan.unwrap();
+  const path = plan.shape.yearPath;
+  const stage = path.shape.stages.element.omit({ throughMonth: true });
+  const schema = adaptiveAnnualPlanResultModelSchema.extend({
+    yearKind: z.literal(kind),
+    clarification: z.null(),
+    plan: plan.extend({
+      yearPath: path.extend({ stages: z.array(stage).length(count) }),
+    }),
+  });
+  return { kind, months, schema };
+}
 
 export async function makePlanResult(
   input: QuizPlanInput,
@@ -429,10 +455,15 @@ export async function makePlanResult(
   const focus = discovery?.focus;
   const initialGoal = discovery?.revision?.goal ?? discovery?.goal;
   const goal = initialGoal && adjustGoal(initialGoal, discovery?.revision?.intent, input.minutesPerWeek, discovery?.vision);
+  const roadmap = discovery?.workshop ? guidedRoadmap(discovery.vision, goal) : undefined;
   const series = discovery?.vision?.kind === 'series' && goal?.kind === 'total';
-  const stageMonths = discovery?.vision?.kind === 'milestone' ? undefined : goal?.kind === 'total' && goal.count >= 2 && goal.count <= 12
-    ? Array.from({ length: goal.count }, (_, i) => Math.ceil(12 * (i + 1) / goal.count))
-    : discovery?.revision && ["easier","bigger"].includes(discovery.revision.intent) ? undefined : horizon && selectedStageMonths(horizon.answer, adaptive);
+  const stageMonths = roadmap?.months ?? (
+    discovery?.vision?.kind === 'milestone' ? undefined
+      : goal?.kind === 'total' && goal.count >= 2 && goal.count <= 12
+        ? Array.from({ length: goal.count }, (_, i) => Math.ceil(12 * (i + 1) / goal.count))
+        : discovery?.revision && ['easier', 'bigger'].includes(discovery.revision.intent)
+          ? undefined : horizon && selectedStageMonths(horizon.answer, adaptive)
+  );
   const canBeFinite = goal ? goal.kind === 'once' : (adaptive || !stageMonths) && (horizon || writtenOpener);
   const scopeInstructions = canBeFinite ? '' : '\nThe available answers call for year scope. Treat the first result as a starting point.';
   const acceptedPreview = !clarification ? discovery?.preview : undefined;
@@ -441,7 +472,9 @@ export async function makePlanResult(
     : acceptedPreview?.startWith === 'lookup'
       ? '\nIf the preview calls for getting an essential resource, place the acquisition before the practice that depends on it. Treat startWith as a suggestion; the user’s actual answers establish access.'
       : '';
-  const cadenceInstructions = stageMonths
+  const cadenceInstructions = roadmap
+    ? `\nThe chosen yearKind is ${roadmap.kind}. Write exactly ${roadmap.months.length} stages, in order, for months ${roadmap.months.join(', ')}. The app assigns those dates. Use a distinct title for each stage. Keep details under 150 characters and each check, nextAttempt and adjustment under 110 characters.`
+    : stageMonths
     ? adaptive
       ? `\nIf the selected interval counts distinct projects, set yearKind to project_series and return stages ending at months ${stageMonths.join(', ')}. After the last full interval, use any short remainder for reflection or a revisit without adding a project. If it is just how often a practice happens, choose suitable review stages and preserve the practice cadence.`
       : `\nMatch the selected interval exactly. Return stages with these throughMonth values in order: ${stageMonths.join(', ')}. If they chose a project series, each stage is one project.`
@@ -459,15 +492,21 @@ If resourceHint is present, use that exact public search target for the acquisit
 Use the selected vision as the destination. Preserve the person's actual reasons and wording from focus. For skill and work_skill, name the exact ability and a concrete keyword from focus.application in resolution. State what they will be able to do on their own, including a quality check that could fail. Use the count as evidence. In their own language connect why to their actual role or responsibilities where given, and make the first practice a specific use of the chosen application with safe example materials. Count a finished use by what the person can now do independently. Later checkpoints should demonstrate increasing ability on different examples of that real task. Never use generic skill projects, invent a job, repeat confidential details or suggest sharing work data. Anchor the title and first-person promise in what they want to experience and why, alongside the exact target. Show how their starting point and access affect the first move. Name the obstacle, explain how the recovery works, and distinguish an uncounted small attempt from a completed unit. ${series
     ? 'Use yearKind project_series. Return exactly one stage per finished work, starting with the chosen first object unless the revision changes it. Name a different specific, tangible result in each title, connected by the attraction they chose. Each stage test checks that its own work is finished. No generic steps, refinements or numbered placeholders. Respect the estimated effort and existing resources.'
     : discovery.vision.kind === 'milestone' ? 'Use yearKind milestone. Show increasing cumulative tests and the exact final total.' : ''}`;
-  const schema = discovery?.workshop
-    ? (canBeFinite ? adaptivePlanResultModelSchema.extend({plan:adaptivePlanResultModelSchema.shape.plan.unwrap(),clarification:z.null()}) : adaptiveAnnualPlanResultModelSchema.extend({plan:adaptiveAnnualPlanResultModelSchema.shape.plan.unwrap(),clarification:z.null()}))
-    : adaptive
-    ? (canBeFinite ? adaptivePlanResultModelSchema : adaptiveAnnualPlanResultModelSchema)
-    : (canBeFinite ? planResultModelSchema : annualPlanResultModelSchema);
+  const adaptiveSchema = canBeFinite ? adaptivePlanResultModelSchema : adaptiveAnnualPlanResultModelSchema;
+  const schema = roadmap?.schema ?? (discovery?.workshop
+    ? adaptiveSchema.extend({ plan: adaptiveSchema.shape.plan.unwrap(), clarification: z.null() })
+    : adaptive ? adaptiveSchema
+    : canBeFinite ? planResultModelSchema : annualPlanResultModelSchema);
   return generate<z.infer<typeof schema>, PlanResultResponse>({
     ...options,
     maxTokens: adaptive ? 4200 : 3600,
-    instructions: options.instructions + yearPathInstructions + firstSessionInstructions + (discovery?.workshop ? '\n'+accessInstructions : readinessInstructions) + annualQualityInstructions +
+    retryFeedback: (category) => {
+      if (roadmap && category === 'year_path') {
+        return `\nREPAIR REQUIRED: Use yearKind ${roadmap.kind} and exactly ${roadmap.months.length} stages in order.${series ? ' Give one distinctly named project per unit.' : ''} Use short, unique titles (under 60 characters) and one short sentence per field.`;
+      }
+      return options.retryFeedback(category);
+    },
+    instructions: options.instructions + yearPathInstructions(!!roadmap) + firstSessionInstructions + (discovery?.workshop ? '\n'+accessInstructions : readinessInstructions) + annualQualityInstructions +
       (adaptive ? adaptivePlanningInstructions : '') + scopeInstructions + cadenceInstructions + startingInstructions + finalInstructions + commitment + destination,
     input: {
       ...input, ...(focus && { focus }), ...(goal && { goal }), ...(discovery?.vision && { vision: discovery.vision }), clarification, ...(discovery?.resourceHint && {resourceHint:discovery.resourceHint}), ...(discovery?.revision && {revision:discovery.revision}),
@@ -480,7 +519,14 @@ Use the selected vision as the destination. Preserve the person's actual reasons
     formatName: 'resolution_plan_result',
     validate: (value) => {
       if (value.plan && !value.clarification) {
-        const plan = validateCoachedPlan(value.plan, input.minutesPerWeek, adaptive);
+        const draft = value.plan;
+        const scheduled = roadmap && draft.yearPath ? {
+          ...draft,
+          yearPath: {
+            stages: draft.yearPath.stages.map((stage, i) => ({ ...stage, throughMonth: roadmap.months[i] })),
+          },
+        } : draft;
+        const plan = validateCoachedPlan(scheduled, input.minutesPerWeek, adaptive);
         const yearKind = 'yearKind' in value ? value.yearKind : undefined;
         if (focus && focus.kind !== 'activity') {
           const attempt = plan.firstWeek.filter(task => task.kind === 'practice').map(task => task.title + ' ' + task.detail).join(' ');

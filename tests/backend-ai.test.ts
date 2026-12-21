@@ -339,7 +339,7 @@ describe('adaptive interview', () => {
 });
 
 describe('bounded model generation', () => {
-  it.each(['wrong kind', 'duplicate titles'])('repairs an annual collection with %s', async (flaw) => {
+  it.each(['wrong kind', 'duplicate titles', 'missing project'])('repairs an annual collection with %s', async (flaw) => {
     const goal = { kind: 'total' as const, unit: 'different novellas', count: 4, minutesPerUnit: 150 };
     const vision = { kind: 'series' as const, title: 'A shelf of short mysteries', prerequisite: 'resources' as const };
     const quiz = { answers: [
@@ -354,15 +354,47 @@ describe('bounded model generation', () => {
     }));
     const make = (kind:string, list:typeof stages) => success({
       ...yearlyScope, yearKind:kind, clarification:null, resourceEvidence:null, starterAccess:'not_needed',
-      plan:withModelRecipe({ ...base, resolution:'I’ll finish four short mystery novellas.', yearPath:{stages:list} }),
+      plan:withModelRecipe({ ...base, resolution:'I’ll finish four short mystery novellas.', yearPath:{stages:list.map(({throughMonth, ...stage}) => stage)} }),
     });
     mock.create.mockResolvedValueOnce(flaw==='wrong kind' ? make('practice',stages)
-      : make('project_series',stages.map(s=>({...s,title:'The lost locket'}))))
+      : make('project_series',flaw==='missing project' ? stages.slice(1) : stages.map(s=>({...s,title:'The lost locket'}))))
       .mockResolvedValueOnce(make('project_series',stages));
     const result = await makePlanResult(quiz,store(),undefined,{adaptive:true, workshop:true, goal, vision});
     expect(result).toMatchObject({plan:{goal,yearPath:{stages}}});
     expect(JSON.parse(mock.create.mock.calls[0][0].input).vision).toEqual(vision);
     expect(mock.create.mock.calls[1][0].instructions).toContain('one distinctly named project per unit');
+  });
+
+  it.each(['practice', 'milestone', 'series'] as const)('locks the %s roadmap to the selected goal and supplies its calendar', async (kind) => {
+    const goal = kind === 'practice'
+      ? { kind: 'weeks' as const, activity: 'Read', minutes: 10, sessions: 3, count: 42 }
+      : { kind: 'total' as const, unit: 'mysteries', count: 3, minutesPerUnit: 150 };
+    const vision = { kind, title: 'Read mysteries after dinner', prerequisite: 'resources' as const };
+    const quiz = {
+      answers: [{ question: 'What would you like to do?', answer: vision.title }],
+      minutesPerWeek: 30, startDate: '2027-01-01',
+    };
+    const { milestones, maintenance, ...base } = coachedPlan;
+    const months = kind === 'series' ? [4, 8, 12] : [3, 6, 9, 12];
+    const yearKind = kind === 'series' ? 'project_series' : kind;
+    const stages = base.yearPath.stages.slice(0, months.length).map(({ throughMonth, ...stage }) => ({
+      ...stage, nextAttempt: 'Read the next scene.', adjustment: 'Try a short story.',
+    }));
+    const envelope = {
+      ...yearlyScope, yearKind, clarification: null, resourceEvidence: null, starterAccess: 'not_needed',
+      plan: withModelRecipe({ ...base, yearPath: { stages } }),
+    };
+    mock.create.mockResolvedValueOnce(success(envelope));
+    const result = await makePlanResult(quiz, store(), undefined, { adaptive: true, workshop: true, goal, vision });
+    const expected = stages.map((stage, i) => ({ ...stage, throughMonth: months[i] }));
+    expect(result).toMatchObject({ plan: { goal, yearPath: { stages: expected } } });
+    expect(mock.create).toHaveBeenCalledTimes(1);
+    const properties = mock.create.mock.calls[0][0].text.format.schema.properties;
+    expect(properties.yearKind.const).toEqual(yearKind);
+    const format = properties.plan.properties.yearPath.properties.stages;
+    expect(format.minItems).toBe(months.length);
+    expect(format.maxItems).toBe(months.length);
+    expect(format.items.properties).not.toHaveProperty('throughMonth');
   });
 
   it('repairs a generic skill plan even when its numbers are correct', async () => {
@@ -794,6 +826,7 @@ describe('bounded model generation', () => {
     await expect(makePlan(input, db)).rejects.toMatchObject({ code: 'AI_UNAVAILABLE' });
     expect(mock.create).toHaveBeenCalledTimes(2);
     expect(db.db.prepare('SELECT COUNT(*) AS count FROM reservations WHERE reconciled=0').get()).toEqual({ count: 2 });
+    expect(db.db.prepare("SELECT count FROM events WHERE event='ai_plan_exhausted'").get()).toEqual({ count: 1 });
   });
 
   it('rejects a generated plan that exceeds the user’s time budget', async () => {
@@ -817,6 +850,8 @@ describe('bounded model generation', () => {
     expect(mock.create.mock.calls[1][0]).toMatchObject({ max_output_tokens: 3000, store: false });
     expect(reserve.mock.calls[1][1]).toBeGreaterThan(reserve.mock.calls[0][1]);
     expect(db.db.prepare('SELECT count FROM events WHERE event=?').get(`ai_plan_invalid_${category}`)).toEqual({ count: 1 });
+    expect(db.db.prepare("SELECT count FROM events WHERE event='ai_plan_recovered'").get()).toEqual({ count: 1 });
+    expect(db.db.prepare("SELECT count FROM events WHERE event='ai_plan_exhausted'").get()).toBeUndefined();
   });
 
   it('repairs a plan with no regular first-week action while keeping recovery and maintenance', async () => {

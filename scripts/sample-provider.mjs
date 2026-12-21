@@ -751,6 +751,10 @@ createServer(async (req, res) => {
       ];
     } else {
       const response = scripted(data, body.text.format.name);
+      // Guided annual plans get their checkpoint months from the app.
+      if (data.vision && data.goal && response.plan?.yearPath) {
+        for (const stage of response.plan.yearPath.stages) delete stage.throughMonth;
+      }
       output = [
         {
           type: 'message',
