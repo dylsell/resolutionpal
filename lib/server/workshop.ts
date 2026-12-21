@@ -74,25 +74,41 @@ function observedFocus(req: DiscoveryRequest, proposed: Focus): Focus {
   const take = (key: Exclude<keyof Focus, 'kind'>) => {
     for (const value of [proposed[key], prior?.[key]]) {
       if (!value || !hasEvidence(answers, value)) continue;
-      if (
-        key === 'subject' &&
-        (!concrete(value) || (kind === 'activity' && formatOnly.test(normalize(value))))
-      )
-        continue;
+      if (key === 'subject' && (!concrete(value) || formatOnly.test(normalize(value)))) continue;
       return value;
     }
     return null;
   };
+  const reason = take('reason');
+  let subject = take('subject');
+  // A model may keep quoting the earlier medium after the visitor tapped
+  // a specific topic. Use only the actual follow-up choice, never a prompt.
+  const last = answers.at(-1);
+  if (
+    kind === 'activity' &&
+    !subject &&
+    reason &&
+    last?.dimension === 'outcome' &&
+    !('source' in last) &&
+    last.answer.length <= 90 &&
+    normalize(last.answer) !== normalize(reason) &&
+    specific(last.answer) &&
+    concrete(last.answer) &&
+    !formatOnly.test(normalize(last.answer)) &&
+    answers.slice(0, -1).some((t) => formatOnly.test(normalize(t.answer)))
+  ) {
+    subject = last.answer;
+  }
   const quotedRole = take('role');
   const answeredRole = answers.findLast(
     ({ dimension, answer }) => dimension === 'role' && answer.length <= 90 && specific(answer),
   )?.answer;
   return {
     kind,
-    subject: take('subject'),
+    subject,
     role: specific(quotedRole) ? quotedRole : (answeredRole ?? null),
     application: take('application'),
-    reason: take('reason'),
+    reason,
   };
 }
 
@@ -355,9 +371,9 @@ export function decideNext(req: DiscoveryRequest, result: z.infer<typeof nextDis
   if (!open.some((d) => d === dimension) || repeated(req, question, options)) {
     const fallback = alternative(req, open);
     if (fallback) return { ready: false, question: { ...fallback, facts } };
-    // If information came from a rich written answer there can be fewer
-    // open essentials than the minimum interview length.
-    if (n < MIN_DISCOVERY && !open.length) {
+    // Newly cited facts can settle the final prerequisite on any turn.
+    // Pass them forward so the next request can offer a measured target.
+    if (!open.length) {
       const updated = { ...req, facts };
       // A written sentence can cover several decisions at once. When
       // the next call will be a structured offer, ask a fresh preference

@@ -199,6 +199,15 @@ export function agenda(req: Request): Key[] {
 
 export function missing(req: Request, r: Assessment, open: Key[]) {
   const known = new Set<Factor>(citationsFor(req, r.learned).map((f) => f.factor));
+  // A long opening can use ten turns before the user picks a target. The
+  // chosen vision still requires a baseline and any explicit prerequisite.
+  // A quoted answer may satisfy these, a model's "irrelevant" flag cannot.
+  if (req.vision && !req.goal) {
+    return open.filter((d) => {
+      const factor = mapped[d];
+      return !factor || !known.has(factor);
+    });
+  }
   r.irrelevant.forEach((f) => known.add(f));
   const gaps = open.filter((d) => {
     const factor = mapped[d];

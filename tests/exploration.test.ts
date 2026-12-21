@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { discover, exploreNext, type DiscoveryRequest } from '../lib/server/workshop';
+import { needsGoal } from '../lib/server/agenda';
+import { decideNext, discover, exploreNext, type DiscoveryRequest } from '../lib/server/workshop';
 import { QuotaStore } from '../lib/server/store';
 import { first } from '../lib/workshop';
 import { exploration, workshopQuestion } from '../lib/workshop-schema';
@@ -86,6 +87,69 @@ describe('guided discovery repairs', () => {
       );
     },
   );
+
+  it('keeps the actual topic chosen after a medium when the model still quotes the medium', async () => {
+    const subject = 'History and ideas';
+    const req: DiscoveryRequest = {
+      ...request,
+      focus,
+      answers: [...request.answers, { dimension: 'outcome', question: question.question, answer: subject }],
+    };
+    send(year, 'books');
+    await expect(discover(req, store)).resolves.toMatchObject({
+      question: { dimension: 'vision', focus: { subject, reason: focus.reason } },
+    });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(create.mock.calls[0][0].input).focus.subject).toBe(subject);
+  });
+
+  it('keeps the baseline and resource checks open when the vision arrives on turn ten', () => {
+    const choice = { ...year.visions[0], kind: 'practice', prerequisite: 'resources' } as const;
+    const subject = 'History and ideas';
+    const req: DiscoveryRequest = {
+      ...request,
+      minutesPerWeek: 60,
+      vision: choice,
+      focus: { ...focus, subject },
+      answers: [
+        ...request.answers,
+        ...['History', 'Europe', 'Renaissance', 'Inventions', 'Printing', subject].map((answer, i) => ({
+          dimension: 'outcome' as const,
+          question: 'Choose a topic ' + i + '?',
+          answer,
+        })),
+        { dimension: 'vision', question: year.question, answer: choice.title },
+      ],
+    };
+    expect(req.answers).toHaveLength(10);
+    expect(workshopQuestion.safeParse(req).success).toBe(true);
+    const baseline = {
+      ...question,
+      dimension: 'experience' as const,
+      style: 'choice' as const,
+      prop: 'book' as const,
+      learned: [],
+      irrelevant: [],
+      unresolved: null,
+      resource: null,
+      question: 'How often do you read?',
+      options: ['Every day', 'Occasionally', 'Never'],
+    };
+    expect(decideNext(req, baseline)).toMatchObject({ question: { dimension: 'experience' } });
+    req.answers.push({ dimension: 'experience', question: baseline.question, answer: 'Occasionally' });
+    expect(needsGoal(req)).toBe(false);
+    const access = {
+      ...baseline,
+      dimension: 'resources' as const,
+      question: 'Do you have a book?',
+      options: ['I own one', 'I can borrow one', 'I need to find one'],
+    };
+    expect(decideNext(req, { ...access, irrelevant: ['access'] })).toMatchObject({
+      question: { dimension: 'resources' },
+    });
+    req.answers.push({ dimension: 'resources', question: access.question, answer: 'I own one' });
+    expect(needsGoal(req)).toBe(true);
+  });
 
   it('still accepts a previously chosen vision without revisiting the subject', () => {
     const vision = year.visions[0];
