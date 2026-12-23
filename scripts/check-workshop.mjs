@@ -37,6 +37,8 @@ async function checkBrief(pg, plan) {
   const basic = await download();
   assert.ok(basic.includes(plan.title) && basic.includes(plan.resolution));
   assert.ok(!basic.includes('MY INTERVIEW NOTES'));
+  assert.ok(!basic.includes('Reserve **'), 'An interview does not establish fixed weekdays');
+  assert.ok(basic.includes('Ask which days fit this week'));
   await click(pg, 'Customize & preview');
   await click(pg, 'Direct');
   const day = pg.getByRole('combobox', { name: 'Check-in day' });

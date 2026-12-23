@@ -98,6 +98,16 @@ function supported(req: Request, f: Citation) {
   if (!t || !phrase || !(' ' + normalize(t.answer) + ' ').includes(' ' + phrase + ' ')) return false;
   // Selecting a category cannot establish a preference, baseline or access.
   if (f.turn === 1 && !('source' in t)) return false;
+  // “I want to swim laps” gives us an aim, not a current activity level.
+  if (
+    req.guided &&
+    f.factor === 'experience' &&
+    t.dimension !== 'experience' &&
+    !/\b(\d+|once|twice|never|already|currently|usually|used to|last|daily|weekly|every|can|beginner|novice|intermediate|advanced|experienced|new to|haven t)\b/u.test(
+      phrase,
+    )
+  )
+    return false;
   if (f.factor === 'aim')
     return (t.dimension === 'outcome' || 'source' in t) && concrete(t.answer) && concrete(phrase);
   if (f.factor === 'taste' || f.factor === 'motivation') {

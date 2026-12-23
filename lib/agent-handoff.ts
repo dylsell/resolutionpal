@@ -148,6 +148,9 @@ export function planAsAgentHandoff(
                 : `- The plan starts on **${intake.startDate}**. Keep reminders within its first year, before **${schedule.endDate}**.`,
               `- The time zone at export was **${localZone}**. Confirm it with me.`,
               schedule.kickoff && `- On **${schedule.kickoff}**, prompt me to do the first task.`,
+              plan.goal?.kind === 'weeks' &&
+                !schedule.practice?.length &&
+                '- Use my agreed cue. Ask which days fit this week before proposing practice times. Protect existing commitments and leave the days flexible when my schedule changes.',
               ...(schedule.practice ?? []).map(
                 ({ date, time, minutes, count }) =>
                   `- Reserve **${minutes} min** for practice starting **${date}** at **${time}** local time. ` +

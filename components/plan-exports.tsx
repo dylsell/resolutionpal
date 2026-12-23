@@ -65,7 +65,9 @@ function useSettings(plan: ResolutionPlan, intake: Intake, quick?: QuickInput) {
   const suggestedPractice = cueTimes.get(quick?.cue ?? '') ?? '08:00';
   const [days, setDays] = useState(() => suggestedDays(first, habit?.sessions ?? 0, quick?.weekdays));
   const [practiceTime, setPracticeTime] = useState(suggestedPractice);
-  const [includePractice, setIncludePractice] = useState(true);
+  // Guided interviews choose a frequency, not fixed weekdays. Only propose
+  // calendar slots the visitor picked, especially for people on rotating shifts.
+  const [includePractice, setIncludePractice] = useState(!!quick?.weekdays?.length);
   const [weekday, setWeekday] = useState(first);
   const [selectedTime, setSelectedTime] = useState(suggestedTime);
   const [includeWeekly, setIncludeWeekly] = useState(plan.yearPath === undefined);

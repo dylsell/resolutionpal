@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { agenda, missing, needsGoal } from '../lib/server/agenda';
-import { type DiscoveryRequest, decideNext } from '../lib/server/workshop';
+import { agenda, citationsFor, missing, needsGoal } from '../lib/server/agenda';
+import { type DiscoveryRequest, decideNext, weeklyPromise, exploreNext } from '../lib/server/workshop';
 import { goalLabel, type Goal } from '../lib/goal';
 import { first, openAt, planContext } from '../lib/workshop';
 import { workshopQuestion } from '../lib/workshop-schema';
@@ -55,6 +55,65 @@ const question = {
 } as const;
 
 describe('a plan that fits a real week', () => {
+  it('does not mistake a wish for a baseline or ask for another outcome when the opener gives both', () => {
+    const req = swimmer();
+    req.answers = [
+      { question: first.question, answer: 'I want to swim laps to unwind after work.', source: 'written' },
+    ];
+    req.vision = undefined;
+    req.focus = undefined;
+    req.facts = undefined;
+    const learned = [{ factor: 'experience' as const, quote: 'swim laps', turn: 1 }];
+    expect(citationsFor(req, learned)).toEqual([]);
+    const focus = {
+      kind: 'activity' as const,
+      reason: 'unwind after work',
+      subject: null,
+      role: null,
+      application: null,
+    };
+    const year = {
+      dimension: 'vision' as const,
+      question: 'Which year would you love?',
+      reaction: 'Picture your year!',
+      visions: [
+        vision,
+        { ...vision, title: 'Swim with a club' },
+        { ...vision, title: 'Get comfortable in different pools' },
+      ],
+    };
+    expect(exploreNext(req, { learned, focus, next: year })).toMatchObject({
+      question: { dimension: 'vision', focus: { subject: 'swim laps' }, facts: [] },
+    });
+    expect(() =>
+      exploreNext(req, {
+        learned,
+        focus,
+        next: {
+          dimension: 'outcome',
+          question: 'Which result by year end?',
+          reaction: 'Think ahead!',
+          options: ['Swim regularly', 'Swim with friends', 'Learn new strokes'],
+          style: 'choice',
+          prop: 'shoe',
+          art: [],
+          hatIdea: null,
+          decision: 'year',
+        },
+      }),
+    ).toThrow('Offer a vision');
+  });
+
+  it('keeps the selected yearly count and cue if the model dropped the number of weeks', () => {
+    const goal = { kind: 'weeks' as const, activity: 'Swim laps', sessions: 2, minutes: 30, count: 40 };
+    const fixed = weeklyPromise('I will swim after work.', goal, 'After breakfast on my days off.');
+    expect(fixed).toBe(
+      'I’ll swim laps for 30 minutes after breakfast on my days off, 2 days a week for 40 weeks in the next year.',
+    );
+    const complete = 'I’ll swim for 30 minutes, 2 days a week for 40 weeks so I feel recharged.';
+    expect(weeklyPromise(complete, goal)).toBe(complete);
+  });
+
   it('distinguishes a busy schedule from actual access and uses the answers before setting a target', () => {
     const req = swimmer();
     const candidate = {
