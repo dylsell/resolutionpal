@@ -39,7 +39,7 @@ async function build(width) {
   await p.goto(base);
   await p.locator('img.landscape').evaluate((img) => img.decode());
   await capture(p, 'home-' + width);
-  await p.locator('.topic').nth(1).click();
+  await p.goto(base + '/quick?topic=1');
   await p.locator('button').filter({ hasText: 'Read for pleasure' }).click();
   await click(p, '15');
   await click(p, 'Wednesday');

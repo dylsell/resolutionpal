@@ -1,18 +1,63 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { validWorkshop, validCompanion } from './workshop';
 import { isQuickInput } from './quick-plan';
 import { validGoal } from './goal';
 import { localDate } from './dates';
 import { normalizeResourceQuery, safeResourceUrl } from './resources';
 import { ADAPTIVE_MIN_ANSWERS, allowsWrittenAnswer, isDiscoveryPreview, isPlanClarification, isResolvedPlanClarification, isSingleLineAnswer, questionDimensions, LEGACY_QUIZ_CONVERSATION_LENGTH, QUIZ_CONVERSATION_LENGTH, QUIZ_PREVIEW_STEP, WRITTEN_ANSWER_LIMIT, WRITTEN_ANSWER_MIN_LENGTH } from './quiz';
+import { contextFields } from './types';
 import type { AdaptiveJourney, SavedJourney } from './types';
 import { isYearProgress } from './year-progress';
 
 const STORAGE_KEY = 'resolutionpal.journey.v1';
 let memoryJourney: SavedJourney | null = null;
 let memoryWriteFailed = false;
+// Once confirmed, late API responses in this document must not restore the old journey.
+let resetting = false;
+
+function retireJourney() {
+  resetting = true;
+  memoryJourney = null;
+  memoryWriteFailed = false;
+}
+
+/** Follow a successful reset with a full navigation to discard any active requests. */
+export function resetJourney(): boolean {
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    try {
+      if (window.localStorage.getItem(STORAGE_KEY) !== null) return false;
+    } catch {
+      // Storage is disabled. There is only an in-memory journey to discard.
+    }
+  }
+  retireJourney();
+  return true;
+}
+
+export function watchJourneyReset() {
+  function onStorage(event: StorageEvent) {
+    if (event.key === STORAGE_KEY && event.newValue === null) {
+      // Another tab cleared the shared draft. Retire this tab's stale editor too.
+      retireJourney();
+      window.location.replace('/');
+    }
+  }
+  function onPageShow(event: PageTransitionEvent) {
+    // Going Back can otherwise revive a pre-reset page from the browser cache.
+    if (resetting && event.persisted) window.location.replace('/');
+  }
+  window.addEventListener('storage', onStorage);
+  window.addEventListener('pageshow', onPageShow);
+  return () => {
+    window.removeEventListener('storage', onStorage);
+    window.removeEventListener('pageshow', onPageShow);
+  };
+}
+
 export function newJourney(): SavedJourney {
   return {
     version: 1, updatedAt: new Date().toISOString(), step: 0,
@@ -82,6 +127,9 @@ function validSaved(value: unknown): value is SavedJourney {
   if (!Object.values(j.answers).every(a => typeof a === 'string')) return false;
   if (j.plan) {
     const p = j.plan;
+    if (p.context !== undefined && (!p.context || typeof p.context !== 'object' || Array.isArray(p.context)
+      || Object.entries(p.context).some(([k,v]) => !contextFields.some(field => field === k)
+        || typeof v !== 'string' || !isSingleLineAnswer(v) || v.length > 240))) return false;
     if (!['title', 'resolution', 'why', 'successMeasure', 'minimumVersion', 'obstaclePlan', 'reflection', 'encouragement'].every(k => typeof p[k as keyof typeof p] === 'string')) return false;
     if (!Array.isArray(p.firstWeek) || !Array.isArray(p.weeklyRoutine) || !Array.isArray(p.milestones)) return false;
     if (p.firstWeekProgress !== undefined) {
@@ -132,6 +180,7 @@ function validSaved(value: unknown): value is SavedJourney {
 }
 /** An unpersisted change remains authoritative for this tab across route remounts. */
 export function readJourney(): SavedJourney | null {
+  if (resetting) return null;
   if (memoryWriteFailed && memoryJourney) return memoryJourney;
   const saved = window.localStorage.getItem(STORAGE_KEY);
   if (!saved) return memoryJourney;
@@ -159,6 +208,7 @@ export function readJourney(): SavedJourney | null {
   return parsed;
 }
 export function persistJourney(journey: SavedJourney): boolean {
+  if (resetting) return false;
   memoryJourney = journey;
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(journey));
@@ -172,16 +222,20 @@ export function persistJourney(journey: SavedJourney): boolean {
 export function useJourney() {
   const [journey, setJourney] = useState<SavedJourney | null>(null);
   const [storageWarning, setStorageWarning] = useState('');
+  const edited = useRef(false);
   useEffect(() => {
     try { setJourney(readJourney() ?? newJourney()); }
     catch { setJourney(memoryJourney ?? newJourney()); setStorageWarning('This browser could not load your saved draft. You can still make a plan, but keep this tab open.'); }
   }, []);
   useEffect(() => {
-    if (!journey) return;
+    // Opening a route should never write a blank draft over an unreadable or just-cleared one.
+    if (!journey || resetting || (!edited.current && !memoryWriteFailed)) return;
     if (persistJourney(journey)) setStorageWarning('');
     else setStorageWarning('Your browser could not save this plan. Keep this tab open, then copy or print your finished plan.');
   }, [journey]);
   const update = useCallback((change: (current: SavedJourney) => SavedJourney) => {
+    if (resetting) return;
+    edited.current = true;
     setJourney(current => current ? { ...change(current), updatedAt: new Date().toISOString() } : current);
   }, []);
   const clear = useCallback(() => {

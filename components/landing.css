@@ -81,7 +81,8 @@
   align-items: center;
 }
 .perks {
-  gap: 17px;
+  gap: 6px 17px;
+  flex-wrap: wrap;
   font-size: 14px;
   color: #354e6a;
   font-weight: 750;
@@ -355,9 +356,12 @@
     margin: 20px 0 17px;
   }
   .perks {
-    font-size: 12px;
+    font-size: clamp(11px, 3.3vw, 13px);
     justify-content: center;
-    gap: 11px;
+    gap: 7px;
+  }
+  .hero-text .quiz-link {
+    margin: auto;
   }
   .perks span {
     gap: 3px;
@@ -385,7 +389,7 @@
     margin-bottom: 13px;
   }
   .starter-title h2 {
-    font-size: clamp(19px, 5.7vw, 29px);
+    font-size: clamp(18px, 5.7vw, 29px);
   }
   .starter-title a {
     font-size: 14px;

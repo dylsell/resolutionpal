@@ -5,16 +5,18 @@ import '@fontsource-variable/fredoka/index.css';
 import '@fontsource-variable/nunito/index.css';
 import './workshop.css';
 
+const title = 'Make your best resolution yet';
+const description =
+  'Answer 12–20 quick questions with Pal. Get a resolution that fits your life and a Markdown brief your AI agent can use to keep you accountable. Free, no sign-up.';
+
 export const metadata: Metadata = {
   metadataBase: new URL('https://resolutionpal.com'),
-  title: { default: 'Resolution Pal — Make a resolution you’ll actually keep', template: '%s · Resolution Pal' },
-  description:
-    'Build a resolution around your week. Start a guided session, track your progress and make a comeback after busy days. Free, with no signup.',
+  title: { default: 'Resolution Pal — ' + title, template: '%s · Resolution Pal' },
+  description,
   alternates: { canonical: '/' },
   openGraph: {
-    title: 'Make a resolution you’ll actually keep',
-    description:
-      'Build a weekly plan with Pal, start a guided session and see your progress all year long.',
+    title,
+    description,
     url: 'https://resolutionpal.com',
     siteName: 'Resolution Pal',
     type: 'website',
@@ -22,7 +24,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'Resolution Pal',
-    description: 'Turn one meaningful goal into a plan that fits your real life.',
+    description,
   },
   robots: { index: true, follow: true },
 };

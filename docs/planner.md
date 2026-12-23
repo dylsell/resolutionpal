@@ -1,6 +1,6 @@
 # From a resolution to a first attempt
 
-The homepage opens a three-step planner for repeatable activities. The guided quiz remains available for people exploring an idea, building a specific skill or setting a project target.
+The homepage starts the [AI interview](workshop.md). The three-step planner for repeatable activities is also available at `/quick` and runs on the device.
 
 ## Try the reading plan
 

@@ -3,7 +3,7 @@ import { normalizeResourceQuery } from './resources';
 
 export const questionDimensions = [
   'outcome', 'role', 'skill', 'application', 'vision', 'horizon', 'personal_value', 'enjoyment', 'experience', 'resources', 'method',
-  'setting', 'cue', 'friction', 'recovery', 'support', 'progress', 'adaptation', 'variety', 'checkpoint',
+  'commitment', 'budget', 'setting', 'cue', 'friction', 'recovery', 'support', 'progress', 'adaptation', 'variety', 'checkpoint',
 ] as const;
 
 export type QuestionDimension = (typeof questionDimensions)[number];

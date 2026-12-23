@@ -17,6 +17,7 @@ import {
 } from '@/lib/workshop';
 import { postApi, track } from '@/lib/client';
 import { formatDate } from '@/lib/dates';
+import s from './agent-brief.module.css';
 
 export default function Pitch({
   plan,
@@ -199,6 +200,13 @@ export default function Pitch({
               </ol>
             </details>
           )}
+          <p className={s.pitch}>
+            <Sparkles size={18} aria-hidden />
+            <span>
+              <strong>Next, give your AI agent a coaching brief.</strong> It’ll know your target, what
+              could get in the way and how to help you restart.
+            </span>
+          </p>
           <div className="pitch-footer">
             <span>
               {workshop.minutes} minutes a week · Starting {formatDate(workshop.date!, true)}

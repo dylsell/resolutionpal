@@ -8,6 +8,7 @@ import { addDays, formatDate, localDate, nextJanuaryFirst } from '@/lib/dates';
 import { postApi, track } from '@/lib/client';
 import {
   answers,
+  planContext,
   changeAnswer,
   deepen,
   chosenGoal,
@@ -34,6 +35,7 @@ import {
   type ResourceResult,
 } from '@/lib/resources';
 import type { ResolutionPlan } from '@/lib/types';
+import { quickActivities } from '@/lib/quick-plan';
 import { cadence } from '@/lib/goal';
 import OpenAnswer from './open-answer';
 import { GoalCard } from './goal-card';
@@ -54,7 +56,9 @@ const chapters: Partial<Record<QuestionDimension, string>> = {
   variety: 'Keep it interesting',
   horizon: 'Choose your target',
   progress: 'What to remember',
-  support: 'Celebrate a win',
+  support: 'Your accountability style',
+  commitment: 'Your real week',
+  budget: 'Your spending limit',
   method: 'Make it possible',
   cue: 'Find your rhythm',
   friction: 'Spot the obstacle',
@@ -79,13 +83,14 @@ function dates() {
 
 export default function JourneyFlow() {
   const router = useRouter();
-  const { journey, update, clear, storageWarning } = useJourney();
+  const { journey, update, storageWarning } = useJourney();
   const [editing, setEditing] = useState<boolean>();
   const [busy, setBusy] = useState<'next' | 'plan'>();
   const [error, setError] = useState('');
   const [revealed, pull] = useState<string>();
   const [lookup, setLookup] = useState(false);
   const [query, setQuery] = useState<string>();
+  const [scope, setScope] = useState<'anywhere' | 'nearby'>();
   const [area, setArea] = useState('');
   const [customDate, setCustomDate] = useState('');
   const active = useRef<AbortController | null>(null);
@@ -96,6 +101,7 @@ export default function JourneyFlow() {
   const timeAt = budgetAfter(w);
   const t = turns[i];
   const resource = ready?.resource;
+  const nearby = (scope ?? resource?.scope ?? 'nearby') === 'nearby';
   const review = page === 'review',
     time = page === 'time' || (busy === 'next' && turns.length === timeAt && i === timeAt - 1 && !!minutes),
     calendar = page === 'date';
@@ -118,10 +124,17 @@ export default function JourneyFlow() {
   useEffect(() => {
     if (opening || loaded.current) return;
     loaded.current = true;
-    const param = new URLSearchParams(location.search).get('topic');
-    if (isNew && param && /^[0-5]$/.test(param) && !turns[0].answer) {
+    const params = new URLSearchParams(location.search);
+    const topic = params.get('topic');
+    const idea = params.get('idea');
+    if (!isNew || turns[0].answer) return;
+    const example = idea && /^\d{1,2}$/.test(idea) && quickActivities.flat()[Number(idea)]?.label;
+    if (example) {
       window.history.replaceState(null, '', '/start');
-      pick(topics[Number(param)]);
+      pick(example, 'written');
+    } else if (topic && /^[0-6]$/.test(topic)) {
+      window.history.replaceState(null, '', '/start');
+      pick(topics[Number(topic)]);
     }
   }, [opening]);
   useEffect(() => {
@@ -185,6 +198,7 @@ export default function JourneyFlow() {
       );
       if (signal.aborted) return;
       if (result.ready && completed.length >= MIN_DISCOVERY) {
+        setScope(undefined);
         setQuery(undefined);
         setLookup(false);
         setArea('');
@@ -228,9 +242,8 @@ export default function JourneyFlow() {
   }
   function build() {
     if (!ready || !minutes || !date) return;
-    const phrase = lookup && resource ? normalizeResourceQuery(query ?? resource.query) : null;
-    const nearby = lookup && resource?.scope === 'nearby';
-    const city = nearby ? normalizeResourceArea(area) : undefined;
+    const phrase = lookup ? normalizeResourceQuery(query ?? resource?.query ?? '') : null;
+    const city = lookup && nearby ? normalizeResourceArea(area) : undefined;
     if (lookup && (!phrase || (nearby && !city))) {
       setError('Check your search terms and add a city for a nearby search, or uncheck “Find it for me”.');
       return;
@@ -261,7 +274,21 @@ export default function JourneyFlow() {
       if (signal.aborted) return;
       if (!result?.plan?.firstWeek?.length)
         throw new Error('Pal couldn’t finish that plan. Try again with your saved answers.');
-      const plan = { ...result.plan, ...(match && result.plan.resourceBrief && { chosenResource: match }) };
+      // Only the public lookup receives the area. Keep an editable search on
+      // the plan when there was no verified match, without storing the area.
+      const plan: ResolutionPlan = { ...result.plan };
+      if (phrase) {
+        plan.resourceBrief = {
+          ...(plan.resourceBrief ??
+            resource ?? {
+              title: nearby ? 'Find a place nearby' : 'Find what you need',
+              purpose: 'Try your search again and check current costs and availability.',
+            }),
+          scope: nearby ? 'nearby' : 'anywhere',
+          query: phrase,
+        };
+        if (match) plan.chosenResource = match;
+      }
       update((current) => savePitch(current, w, plan));
       track('plan_complete');
       setEditing(false);
@@ -288,7 +315,7 @@ export default function JourneyFlow() {
             ? 'When should we start?'
             : t.question;
   const said = review
-    ? 'Here’s what we’ve decided. I’ll turn it into your first move and a plan for the year.'
+    ? 'I’ll turn your choices into a resolution, a first step and instructions for your AI agent.'
     : calendar
       ? ready?.reaction
       : time
@@ -316,7 +343,7 @@ export default function JourneyFlow() {
         (value) => value !== spark,
       );
   const cue = entries.find((entry) => entry.dimension === 'cue')?.answer;
-  const recovery = entries.find((entry) => entry.dimension === 'recovery')?.answer;
+  const context = planContext(prior, focus);
   const props = new Set<ObjectId>();
   const topic = topics.indexOf(turns[0].answer ?? '');
   if (turns[0].answer) props.add(objects[topic] ?? 'star');
@@ -416,14 +443,24 @@ export default function JourneyFlow() {
                     {[focus.role, focus.subject, focus.application].filter(Boolean).join(' · ')}
                   </small>
                 )}
+                {review && context.motivation && (
+                  <small>
+                    <b>Your why</b> · {context.motivation}
+                  </small>
+                )}
                 {review && cue && (
                   <small>
                     <b>Your cue</b> · {cue}
                   </small>
                 )}
-                {review && recovery && (
+                {review && context.recovery && (
                   <small>
-                    <b>After a setback</b> · {recovery}
+                    <b>After a setback</b> · {context.recovery}
+                  </small>
+                )}
+                {review && context.support && (
+                  <small>
+                    <b>Your agent</b> · {context.support}
                   </small>
                 )}
               </GoalCard>
@@ -433,7 +470,14 @@ export default function JourneyFlow() {
               <div role="alert" className="notice error-notice">
                 {error}
                 {isNew && (
-                  <p><Link href={topic >= 0 && topic < 6 ? '/quick?topic=' + topic : '/quick'} className="quiz-exit">Build a plan without AI <ArrowRight size={16} /></Link></p>
+                  <p>
+                    <Link
+                      href={topic >= 0 && topic < 6 ? '/quick?topic=' + topic : '/quick'}
+                      className="quiz-exit"
+                    >
+                      Build a plan without AI <ArrowRight size={16} />
+                    </Link>
+                  </p>
                 )}
               </div>
             )}
@@ -487,8 +531,30 @@ export default function JourneyFlow() {
                         <Toy name="target" /> Add a measurable target
                       </button>
                     )}
-                    {resource && (
-                      <div className="look">
+                    {w.guided && (context.commitment || context.budget || context.setting) && (
+                      <dl className="life-details">
+                        {context.commitment && (
+                          <div>
+                            <dt>Fit around</dt>
+                            <dd>{context.commitment}</dd>
+                          </div>
+                        )}
+                        {context.setting && (
+                          <div>
+                            <dt>Setting</dt>
+                            <dd>{context.setting}</dd>
+                          </div>
+                        )}
+                        {context.budget && (
+                          <div>
+                            <dt>Budget</dt>
+                            <dd>{context.budget}</dd>
+                          </div>
+                        )}
+                      </dl>
+                    )}
+                    {(resource || w.guided) && (
+                      <div className="look public-lookup">
                         <label>
                           <input
                             type="checkbox"
@@ -497,30 +563,55 @@ export default function JourneyFlow() {
                           />{' '}
                           Find it for me
                         </label>
-                        <p>{resource.purpose}</p>
+                        <p>
+                          {resource
+                            ? 'Search nearby or online. ' + resource.purpose
+                            : 'Optional. Look for a place nearby, a book or supplies for your first step.'}
+                        </p>
                         {lookup && (
                           <>
+                            <div className="lookup-scope" role="group" aria-label="Where to look">
+                              <button type="button" aria-pressed={nearby} onClick={() => setScope('nearby')}>
+                                Nearby
+                              </button>
+                              <button
+                                type="button"
+                                aria-pressed={!nearby}
+                                onClick={() => setScope('anywhere')}
+                              >
+                                Online
+                              </button>
+                            </div>
                             <label>
                               Public search terms
                               <input
                                 type="search"
                                 maxLength={160}
-                                value={query ?? resource.query}
+                                value={query ?? resource?.query ?? ''}
+                                placeholder={
+                                  nearby ? 'e.g. free indoor walking track' : 'e.g. sketchbook under $15'
+                                }
                                 onChange={(e) => setQuery(e.target.value)}
                               />
                             </label>
-                            {resource.scope === 'nearby' && (
+                            {nearby && (
                               <label>
                                 City or neighborhood
                                 <input
                                   type="search"
                                   maxLength={72}
+                                  placeholder="e.g. Portland, Maine"
+                                  autoComplete="off"
                                   value={area}
                                   onChange={(e) => setArea(e.target.value)}
                                 />
                               </label>
                             )}
-                            <small>Only these search details go to OpenAI web search.</small>
+                            <small>
+                              Include your price limit in the search. Only these search fields go to OpenAI
+                              web search. Leave out your street address. Check prices and availability before
+                              spending.
+                            </small>
                           </>
                         )}
                       </div>
@@ -577,7 +668,9 @@ export default function JourneyFlow() {
                   </div>
                 ) : (
                   <>
-                    {i === 0 && <p className="guide">12–20 quick questions. Type or tap to begin.</p>}
+                    {i === 0 && (
+                      <p className="guide">12–20 quick questions. Your answers shape what Pal asks next.</p>
+                    )}
                     {freeReply && (
                       <OpenAnswer
                         turn={t}
@@ -721,19 +814,6 @@ export default function JourneyFlow() {
           </span>
           {!journey.plan && <Link href="/quick">Switch to the quick planner</Link>}
           {journey.plan && <Link href="/plan">Back to my plan</Link>}
-          {!busy && !!turns[0].answer && (
-            <button
-              onClick={() => {
-                if (confirm('Clear the answers, saved plan and progress in this browser?')) {
-                  clear();
-                  track('clear');
-                  setError('');
-                }
-              }}
-            >
-              Start over
-            </button>
-          )}
         </div>
       </main>
     </>

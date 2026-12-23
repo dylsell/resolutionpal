@@ -3,6 +3,8 @@ import { ACTIVE_WEEKS, validGoal } from './goal';
 import { isQuickInput, type QuickInput } from './quick-plan';
 import { safeResourceUrl } from './resources';
 import { adaptivePlanResultModelSchema, intakeSchema, planSchema } from './schemas';
+import { isSingleLineAnswer } from './quiz';
+import { contextFields } from './types';
 import { goalSchema } from './workshop-schema';
 import { objects, outcomes, validCompanion, weekOf } from './workshop';
 import { isYearProgress } from './year-progress';
@@ -70,6 +72,7 @@ const base = planSchema.shape;
 // server's generated plan schema omits locally earned progress and saved links.
 const planSchemaV1 = z.strictObject({
   ...base,
+  context: z.partialRecord(z.enum(contextFields), text(240).refine(isSingleLineAnswer)).optional(),
   goal: goalSchema.optional(),
   title: base.title.refine((s) => !/[\p{Cc}\p{Cs}\u2028\u2029\u202a-\u202e]/u.test(s)),
   firstWeek: z

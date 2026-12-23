@@ -88,6 +88,7 @@ section.card {
 }
 .sessions p,
 .fields p,
+.hint,
 .card .note {
   color: var(--muted);
   font-size: 14px;

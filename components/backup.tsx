@@ -35,7 +35,7 @@ export function Backup(snapshot: PlanSnapshot) {
       <div>
         <h2>Take your plan with you</h2>
         <p>
-          Keep this unencrypted file private. It includes your plan and progress, without the quiz transcript.
+          Keep this unencrypted file private. It includes your plan, progress{snapshot.plan.context ? ' and selected interview answers' : ''}.
           Restore it on the home page.
         </p>
         {error && <p role="alert">Couldn’t create a backup. You can still copy or print your plan.</p>}

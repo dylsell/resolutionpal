@@ -13,15 +13,22 @@ export const decisions = {
   outcome:
     'Pick among vivid concrete activities, named projects or subjects. Every option should resolve the choice in a single tap.',
   enjoyment: 'One distinguishing taste or interest that will change the recommendation.',
-  personal_value: 'The payoff in their life. Never ask for another variant of the activity.',
+  personal_value:
+    'Go one level deeper than what they enjoy. What would change in everyday life that makes this worth doing now? If they have given a reason, probe its impact in a real moment. Never renegotiate their choice.',
   experience: 'Recent baseline. Use observable quantities (including zero) or actual skill, not aspirations.',
   resources: 'Essential access they have or must secure. Skip for a self-contained practice.',
-  setting: 'An environmental constraint that changes feasibility. Only if it matters.',
+  setting:
+    'Their everyday surroundings. Where can this really happen? If they named a place already, check a practical constraint there. Explore one relevant detail such as space, transport, noise, nearby facilities or privacy. No city or address.',
+  commitment:
+    'What must the plan fit around or protect in a normal week? Elicit a competing responsibility, such as care, shifts, study or commuting. Include flexibility. Do not ask for hours again.',
+  budget:
+    'Spending limit for this activity. Always offer a free or already-owned route and an option to skip. Offer relevant one-time or recurring cost choices without assuming a currency or income. If the activity is free, ask how to keep it free or whether an optional aid would be welcome.',
   cue: 'A reliable opportunity to act. If timing is known, skip it.',
-  friction: 'What actually stopped them last time or is most likely to interfere.',
+  friction:
+    'Think back to the last time they tried something similar. What actually derailed it? Include a first-timer option. Ask about a situation, not a character trait.',
   recovery: 'A specific restart or alternative that directly solves the stated obstacle. No catch-up.',
   support:
-    'What kind of encouragement would they like when they reach a milestone? Include a private option.',
+    'How should their AI agent respond to a check-in, particularly if they miss? Give distinct concrete coaching responses tailored to their barrier. Include a self-directed option.',
   progress:
     'What evidence of progress would they enjoy keeping? Do not renegotiate pace or the counting rule.',
   adaptation: 'A concrete test for when to scale back, progress or switch tactics over the year.',
@@ -145,6 +152,21 @@ function prerequisite(req: Request) {
   if (dimension && dimension !== 'none' && !asked(req, dimension)) return dimension;
 }
 
+// Leave room for the target itself and a cue, an obstacle and a way back
+// even if finding the right subject took an unusually long time.
+function beforeTarget(req: Request): Key[] {
+  if (!req.guided || !req.vision || req.answers.length >= MAX_DISCOVERY - 4) return [];
+  const gaps: Key[] = ['commitment', 'setting', 'budget'];
+  // A taste ("I like mysteries") is useful, but may still leave the
+  // personal payoff unknown. Ask if a deeper question has room to help.
+  if (req.answers.length < MAX_DISCOVERY - 8) gaps.push('personal_value');
+  // A model can label rotating shifts as "context". That answers a
+  // schedule question, not whether a pool, space or equipment is accessible.
+  return gaps.filter((d) =>
+    d === 'setting' ? !req.answers.some((a) => a.dimension === 'setting') : !asked(req, d),
+  );
+}
+
 export function needsGoal(req: Request) {
   const n = req.answers.length;
   if (req.guided && (!req.vision || !hasSubject(req))) return false;
@@ -155,6 +177,7 @@ export function needsGoal(req: Request) {
   if (!hasSubject(req) || !hasInterest(req)) return false;
   return (
     !prerequisite(req) &&
+    !beforeTarget(req).length &&
     (asked(req, 'experience') || (!req.ambitionFirst && req.answers.some((t) => t.dimension === 'horizon')))
   );
 }
@@ -175,9 +198,18 @@ export function agenda(req: Request): Key[] {
     if (!asked(req, 'experience')) return ['experience'];
     const need = prerequisite(req);
     if (need) return [need];
-    return [];
+    return beforeTarget(req);
+  }
+  if (req.guided && req.vision) {
+    const gaps = followThrough.filter((d) => !asked(req, d) && (d !== 'recovery' || asked(req, 'friction')));
+    // Ask how to coach them once we know what a hard week looks like.
+    if (asked(req, 'friction') && !asked(req, 'support') && (!gaps.length || n < MAX_DISCOVERY - gaps.length))
+      gaps.push('support');
+    if (gaps.length || n >= MIN_DISCOVERY) return gaps;
+    return (['adaptation', 'checkpoint', 'progress', 'variety'] as Key[]).filter((d) => !asked(req, d));
   }
   const available = (Object.keys(decisions) as Key[]).filter((d) => {
+    if (d === 'commitment' || d === 'budget') return false;
     if ((req.focus?.reason && d === 'personal_value') || d === 'outcome' || asked(req, d)) return false;
     if (d === 'recovery') return asked(req, 'friction');
     if (d === 'method') return asked(req, 'resources') || (!!req.vision && n < MIN_DISCOVERY);
@@ -202,8 +234,9 @@ export function missing(req: Request, r: Assessment, open: Key[]) {
   // A long opening can use ten turns before the user picks a target. The
   // chosen vision still requires a baseline and any explicit prerequisite.
   // A quoted answer may satisfy these, a model's "irrelevant" flag cannot.
-  if (req.vision && !req.goal) {
+  if (req.vision && (!req.goal || req.guided)) {
     return open.filter((d) => {
+      if (req.guided && d === 'setting') return true;
       const factor = mapped[d];
       return !factor || !known.has(factor);
     });
@@ -291,6 +324,19 @@ const backup: Partial<Record<Key, [string, string[]]>> = {
     'What’s still missing before you can start?',
     ['I have what I need', 'I need a free or borrowed option', 'I need help finding the right supplies'],
   ],
+  commitment: [
+    'Which part of your week needs to stay off limits?',
+    ['Work or study time', 'Time with people I care for', 'Rest after a long day', 'My week is flexible'],
+  ],
+  budget: [
+    'What can the plan assume about spending?',
+    [
+      'Keep it free',
+      'Use things I already own',
+      'One small purchase is fine',
+      'Skip this · plan for no new spending',
+    ],
+  ],
   setting: [
     'What might limit where you can do this?',
     ['Travel time', 'Weather or daylight', 'Limited space', 'No limits that matter'],
@@ -309,8 +355,8 @@ const backup: Partial<Record<Key, [string, string[]]>> = {
     ['A photo collection', 'A few short notes', 'Just my total here'],
   ],
   support: [
-    'How would you like to celebrate a milestone?',
-    ['Quietly mark it for myself', 'Tell a friend', 'Show someone what I learned'],
+    'How would you like your AI agent to handle a missed week?',
+    ['Help me find a smaller step', 'Be direct and ask when I’ll try again', 'Check in only when I ask'],
   ],
   variety: [
     'How would you like this to evolve over the year?',
@@ -361,7 +407,9 @@ const replies: Partial<Record<Dimension, string>> = {
   progress: 'Let’s give you something to look back on.',
   variety: 'Let’s leave room for a few surprises.',
   checkpoint: 'The first month can tell us a lot.',
-  support: 'I’m always up for celebrating.',
+  support: 'Let’s give your agent a way to help.',
+  budget: 'We can start with what you already have.',
+  commitment: 'Let’s make room for the things you already do.',
   method: 'Let’s get the details right.',
 };
 export function responseFor(dimension: Dimension, reaction?: string) {

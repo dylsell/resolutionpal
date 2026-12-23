@@ -148,6 +148,10 @@ describe('guided discovery repairs', () => {
       question: { dimension: 'resources' },
     });
     req.answers.push({ dimension: 'resources', question: access.question, answer: 'I own one' });
+    expect(needsGoal(req)).toBe(false);
+    req.answers.push({ dimension: 'commitment', question: 'What comes first?', answer: 'Family' });
+    req.answers.push({ dimension: 'budget', question: 'What can it cost?', answer: 'Free only' });
+    // Preserve the final four slots for a target, cue, obstacle and recovery.
     expect(needsGoal(req)).toBe(true);
   });
 

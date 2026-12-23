@@ -1,6 +1,6 @@
 # Resolution Pal
 
-Build a weekly habit in three steps or take the guided quiz for a more personal plan. Try the first session with a timer, save a two-minute fallback, and see how many weeks still fit after time away. Adjust the schedule, add calendar reminders or move the plan to another device with a backup. No account is required.
+Build a personal resolution in a 12–20 question AI interview. Set a measurable target around real commitments, costs and setbacks, then download a Markdown brief for your AI agent. Try the first session, track progress and adjust the plan over the year. A separate three-step quick planner works without AI.
 
 See [the quick planner](docs/planner.md) for a walkthrough and browser checks. [Pal’s workshop](docs/workshop.md) covers the adaptive quiz, sample provider and guided scenarios.
 
@@ -27,7 +27,7 @@ npm run start -- --port 3007
 
 ## Data and operating limits
 
-- Drafts and finished plans stay in the visitor's browser. Clear them with **Clear my plan**. Browser storage and downloaded JSON backups are unencrypted. There is no automatic sync. A restore replaces the current plan and draft after confirmation.
+- Drafts and finished plans stay in the visitor's browser. Choose **Start over** to clear the saved journey. Browser storage and downloaded JSON backups are unencrypted. There is no automatic sync. A restore replaces the current plan and draft after confirmation.
 - The quick planner builds the plan locally. Guided quiz answers are sent through the server to OpenAI to generate questions and plans. The server does not save those answers or plans; Responses requests use `store: false`. Provider processing policies still apply.
 - SQLite stores aggregate events, cost reservations, and rate-limit counters. Keep it on a persistent disk in production. Its unavailability stops generation rather than silently resetting the allowance.
 - The default AI allowance is $5 per UTC day and $15 per UTC month. Reservations include bounded retries and remain charged if the outcome is unknown. This is application accounting, not a guaranteed provider billing ceiling.

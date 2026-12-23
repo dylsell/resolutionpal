@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Bell, CalendarDays, CalendarPlus, Clock3, FileDown, Flag, Milestone } from 'lucide-react';
 import { completedGoal } from '@/lib/workshop';
-import { planAsAgentHandoff } from '@/lib/agent-handoff';
+import { coachingDefaults, planAsAgentHandoff, type CoachingPreferences } from '@/lib/agent-handoff';
+import { track } from '@/lib/client';
 import {
   buildReminderSchedule,
   calendarAsIcs,
@@ -13,7 +14,7 @@ import type { Intake, ResolutionPlan } from '@/lib/types';
 import type { QuickInput } from '@/lib/quick-plan';
 import s from './reminders.module.css';
 
-const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+export const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const week = [1, 2, 3, 4, 5, 6, 0];
 const suggestedTime = '18:00';
 const cueTimes = new Map([
@@ -24,7 +25,7 @@ const cueTimes = new Map([
   ['Before bed', '21:00'],
 ]);
 const timeFormat = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' });
-const timeLabel = (time: string) => timeFormat.format(new Date(`2000-01-01T${time}:00Z`));
+export const timeLabel = (time: string) => timeFormat.format(new Date(`2000-01-01T${time}:00Z`));
 
 function suggestedDays(first: number, sessions: number, chosen?: number[]) {
   if (
@@ -51,15 +52,14 @@ function download(content: string, filename: string, type: string) {
   }
 }
 
-export default function PlanExports({
-  plan,
-  intake,
-  quick,
-}: {
-  plan: ResolutionPlan;
-  intake: Intake;
-  quick?: QuickInput;
-}) {
+export function downloadAgentBrief(text: string) {
+  download(text, 'resolution-pal-agent-handoff.md', 'text/markdown;charset=utf-8');
+  track('agent_download');
+}
+
+function useSettings(plan: ResolutionPlan, intake: Intake, quick?: QuickInput) {
+  const [overrides, setCoaching] = useState<CoachingPreferences>({});
+  const coaching = { ...coachingDefaults(plan), ...overrides };
   const first = new Date(`${intake.startDate}T00:00:00Z`).getUTCDay();
   const habit = plan.goal?.kind === 'weeks' ? plan.goal : undefined;
   const suggestedPractice = cueTimes.get(quick?.cue ?? '') ?? '08:00';
@@ -68,10 +68,8 @@ export default function PlanExports({
   const [includePractice, setIncludePractice] = useState(true);
   const [weekday, setWeekday] = useState(first);
   const [selectedTime, setSelectedTime] = useState(suggestedTime);
-  const [status, setStatus] = useState('');
   const [includeWeekly, setIncludeWeekly] = useState(plan.yearPath === undefined);
   const finite = plan.yearPath === null;
-  const annual = Boolean(plan.yearPath);
   const finished = completedGoal(plan);
   const now = new Date();
   const today = localDate(now);
@@ -85,13 +83,93 @@ export default function PlanExports({
         ? { weekdays: days, time: validReminderTime(practiceTime) ? practiceTime : suggestedPractice }
         : undefined,
   };
+  // A calendar can be used independently. Both Markdown buttons refer to this same brief.
+  const agent = { ...preferences, ...coaching, includeWeekly: !coaching.onDemand };
+  const brief = () => planAsAgentHandoff(plan, intake, agent);
+  return {
+    plan,
+    intake,
+    habit,
+    suggestedPractice,
+    days,
+    setDays,
+    practiceTime,
+    setPracticeTime,
+    includePractice,
+    setIncludePractice,
+    weekday,
+    setWeekday,
+    selectedTime,
+    setSelectedTime,
+    includeWeekly,
+    setIncludeWeekly,
+    finite,
+    finished,
+    today,
+    canPractice,
+    preferences,
+    agent,
+    brief,
+    setCoaching,
+  };
+}
+
+const ExportSettings = createContext<ReturnType<typeof useSettings> | null>(null);
+export function ExportProvider({
+  plan,
+  intake,
+  quick,
+  children,
+}: {
+  plan: ResolutionPlan;
+  intake: Intake;
+  quick?: QuickInput;
+  children: ReactNode;
+}) {
+  const value = useSettings(plan, intake, quick);
+  return <ExportSettings.Provider value={value}>{children}</ExportSettings.Provider>;
+}
+
+export function usePlanExports() {
+  const settings = useContext(ExportSettings);
+  if (!settings) throw new Error('Missing plan export settings');
+  return settings;
+}
+
+export default function PlanExports() {
+  const {
+    plan,
+    intake,
+    habit,
+    suggestedPractice,
+    days,
+    setDays,
+    practiceTime,
+    setPracticeTime,
+    includePractice,
+    setIncludePractice,
+    weekday,
+    setWeekday,
+    selectedTime,
+    setSelectedTime,
+    includeWeekly,
+    setIncludeWeekly,
+    finite,
+    finished,
+    today,
+    canPractice,
+    preferences,
+    brief,
+  } = usePlanExports();
+  const annual = Boolean(plan.yearPath);
+  const [status, setStatus] = useState('');
   const {
     endDate,
     kickoff,
     weekly,
     reviews,
     practice = [],
-  } = buildReminderSchedule(plan, intake, preferences, now);
+  } = buildReminderSchedule(plan, intake, preferences);
   const planYearIsOpen = !finished && !finite && today < endDate;
   const count = practice.reduce((total, day) => total + day.count, 0);
   const hasCalendarDates = Boolean(kickoff || weekly || reviews.length || count);
@@ -124,11 +202,7 @@ export default function PlanExports({
 
   function downloadHandoff() {
     try {
-      download(
-        planAsAgentHandoff(plan, intake, preferences),
-        'resolution-pal-agent-handoff.md',
-        'text/markdown;charset=utf-8',
-      );
+      downloadAgentBrief(brief());
       setStatus('Your handoff includes your personal plan. Only share it with an agent you trust.');
     } catch {
       setStatus('The handoff couldn’t be downloaded. Please try again.');
@@ -209,6 +283,9 @@ export default function PlanExports({
                 />
                 Include a weekly check-in
               </label>
+              <small className={s.hint}>
+                This checkbox controls your calendar. Use Customize &amp; preview above for agent check-ins.
+              </small>
               {includeWeekly && (
                 <div className={'plan-export-fields ' + s.fields}>
                   <label>
@@ -317,12 +394,7 @@ export default function PlanExports({
             <CalendarPlus size={19} aria-hidden /> Download calendar (.ics)
           </button>
         )}
-        <button
-          className="button button-outline"
-          type="button"
-          onClick={downloadHandoff}
-          disabled={missingDay}
-        >
+        <button className="button button-outline" type="button" onClick={downloadHandoff}>
           <FileDown size={19} aria-hidden /> Download agent handoff (.md)
         </button>
       </div>

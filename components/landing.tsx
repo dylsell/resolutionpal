@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Dices, Flag, Sparkles } from 'lucide-react';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Dices, Flag } from 'lucide-react';
 import { hasQuizDraft, readJourney } from '@/lib/journey';
 import { paceFor } from '@/lib/pace';
 import { localDate } from '@/lib/dates';
@@ -15,12 +15,13 @@ import { Toy } from './pal';
 import type { SavedJourney } from '@/lib/types';
 import './landing.css';
 
-const examples: [ObjectId, string, string, string, number][] = [
+const examples: [ObjectId, string, string, string, string, number][] = [
   [
     'book',
     'Read for pleasure',
     'After dinner on Mondays, Wednesdays and Fridays, I’ll read a book I picked for fun for 10 minutes.',
     'Read one paragraph. Leave the book open to the next one.',
+    '“How many nights did you read? If dinner ran late, did one paragraph feel doable?”',
     3,
   ],
   [
@@ -28,6 +29,7 @@ const examples: [ObjectId, string, string, string, number][] = [
     'Sketch everyday objects',
     'After breakfast three days a week, I’ll spend 10 minutes sketching something I can see from my seat.',
     'Draw the outline of my mug in one continuous line.',
+    '“Which sketch was the most fun? Let’s pick the next object before breakfast.”',
     6,
   ],
   [
@@ -35,6 +37,7 @@ const examples: [ObjectId, string, string, string, number][] = [
     'Save family stories',
     'After lunch on Sundays, I’ll spend 15 minutes recording a family memory, with permission.',
     'Send a photo and ask “What happened just after this?”',
+    '“Whose story did you save on Sunday? What’s one question you’d love to ask next?”',
     10,
   ],
 ];
@@ -56,7 +59,7 @@ export default function Landing() {
       /* Browsers can deny storage. */
     }
   }, []);
-  const [prop, title, aim, fallback, idea] = examples[example];
+  const [prop, title, aim, fallback, checkIn, idea] = examples[example];
   const plan = saved?.plan;
   const pace =
     saved && plan?.goal && plan.goal.kind !== 'once' && plan.companion?.accepted !== false
@@ -70,17 +73,11 @@ export default function Landing() {
       : undefined;
   const draft = !plan && hasQuizDraft(saved);
   const building = !plan && !!saved?.quickDraft;
-  const url = plan ? '/plan' : building ? '/quick' : draft ? '/start' : '/quick';
-  const label = plan
-    ? 'Open my plan'
-    : building
-      ? 'Continue my plan'
-      : draft
-        ? 'Continue the quiz'
-        : 'Build my plan';
+  const url = plan ? '/plan' : '/start';
+  const label = plan ? 'Open my plan' : draft ? 'Continue interview' : 'Start my interview';
   return (
     <div className="home">
-      <Header resume={!!plan} />
+      <Header resume={!!plan} draft={draft ? 'interview' : building ? 'quick' : undefined} />
       <main id="main-content">
         <section className="trailhead">
           <Image
@@ -107,9 +104,9 @@ export default function Landing() {
                   </>
                 ) : (
                   <>
-                    Make a resolution
+                    Make your best
                     <br />
-                    you’ll <em>actually keep.</em>
+                    <em>resolution yet.</em>
                   </>
                 )}
               </h1>
@@ -122,7 +119,10 @@ export default function Landing() {
                       (plan.companion?.finished ? 'You reached your finish!' : 'Your plan is right here.')}
                   </>
                 ) : (
-                  'Hi, I’m Pal! Let’s turn your goal into a weekly plan that fits your life, even on the busy days.'
+                  <>
+                    Pal’s AI interview builds a plan around your life. Give the Markdown brief to{' '}
+                    <strong>your AI agent</strong> so it knows how to keep you accountable.
+                  </>
                 )}
               </p>
               <Link className="magic" href={url}>
@@ -130,9 +130,9 @@ export default function Landing() {
                 <ArrowRight strokeWidth={2.6} />
               </Link>
               <div className="perks">
-                {(plan || draft || building
+                {(plan || draft
                   ? ['Saved in this browser']
-                  : ['Free', 'No sign-up', 'About a minute']
+                  : ['12–20 quick questions', 'Free', 'No sign-up']
                 ).map((t) => (
                   <span key={t}>
                     <Check size={16} strokeWidth={3.2} />
@@ -140,22 +140,27 @@ export default function Landing() {
                   </span>
                 ))}
               </div>
+              {building && (
+                <Link className="quiz-link" href="/quick">
+                  Resume my quick plan <ArrowRight size={16} />
+                </Link>
+              )}
             </div>
           </div>
         </section>
         <div className="home-width">
-          {!plan && (
+          {!plan && !draft && (
             <section className="starters" aria-labelledby="topic-title">
               <div className="starter-title">
                 <h2 id="topic-title">Pick a starting point</h2>
-                <Link href="/quick?shuffle=1">
+                <Link href="/start?topic=6">
                   <Dices size={21} />
                   Surprise me
                 </Link>
               </div>
               <div className="starter-grid">
                 {topics.slice(0, 6).map((t, i) => (
-                  <Link href={'/quick?topic=' + i} key={t} className={'topic tone-' + i}>
+                  <Link href={'/start?topic=' + i} key={t} className={'topic tone-' + i}>
                     <Toy name={objects[i]} />
                     <span>{t}</span>
                   </Link>
@@ -168,22 +173,21 @@ export default function Landing() {
               <h2>How it works</h2>
               <ol>
                 <li>
-                  <b>Find something worth repeating</b>Choose a habit or write your own. For a project, a
-                  specific target or a little discovery, try Pal’s guided quiz.
+                  <b>Tell Pal what matters</b>Pick an answer or write your own. Pal uses your answers to
+                  choose the next question, from what motivates you to what got in the way last time.
                 </li>
                 <li>
-                  <b>Try it on for a week</b>Pick days that work, set a cue and see how your time adds up.
-                  Decide what you’ll do when life gets in the way.
+                  <b>Make it fit your week</b>Get a measurable goal, a first step and a backup for busy days.
+                  Share your budget and area if you want help finding what you need.
                 </li>
                 <li>
-                  <b>Come back, even after a break</b>Start a timed session, log what you did and see what
-                  it’ll take to finish. Your progress stays in this browser.
+                  <b>Give your AI agent a job</b>Download the Markdown brief and share it with your agent. It
+                  explains when to check in, what counts as progress and how to help after a missed week.
                 </li>
               </ol>
-              {!plan && (
-                <Link className="quiz-link" href="/start">
-                  <Sparkles size={18} />
-                  Take the AI quiz · 12–20 questions
+              {!plan && !building && (
+                <Link className="quiz-link" href="/quick">
+                  Prefer a quick plan without AI?
                   <ArrowRight size={18} />
                 </Link>
               )}
@@ -209,8 +213,10 @@ export default function Landing() {
                 <p>{aim}</p>
                 <strong>On a busy day</strong>
                 <p>{fallback}</p>
-                {!plan && (
-                  <Link href={'/quick?idea=' + idea}>
+                <strong>Your agent might ask</strong>
+                <p>{checkIn}</p>
+                {!plan && !draft && (
+                  <Link href={'/start?idea=' + idea}>
                     Make it mine <ArrowRight size={18} />
                   </Link>
                 )}

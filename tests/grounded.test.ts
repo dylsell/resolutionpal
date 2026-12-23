@@ -204,7 +204,12 @@ describe('what Pal knows before it recommends a goal', () => {
     ).toBeUndefined();
   });
   it('protects measured targets, plans and edits from generic or stale context', () => {
-    expect(needsGoal(fullReq)).toBe(true);
+    expect(needsGoal(fullReq)).toBe(false);
+    expect(needsGoal({ ...fullReq, answers: [...fullReq.answers,
+      { dimension: 'commitment', question: 'What comes first?', answer: 'Grading' },
+      { dimension: 'setting', question: 'Where?', answer: 'My classroom' },
+      { dimension: 'budget', question: 'Any spending?', answer: 'Free only' },
+    ] })).toBe(true);
     expect(offerGoal(fullReq, offer)).toMatchObject({ question: { options: offer.targets.map(goalLabel) } });
     for (const unit of ['practical skill project', 'Excel projects', 'small case studies']) {
       expect(() =>

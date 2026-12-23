@@ -80,12 +80,12 @@ function initialState(saved: SavedJourney) {
 }
 
 export default function Quick() {
-  const { journey, storageWarning, clear } = useJourney();
+  const { journey, storageWarning } = useJourney();
   return (
     <>
       <Header minimal />
       {journey ? (
-        <Builder saved={journey} warning={storageWarning} clear={clear} />
+        <Builder saved={journey} warning={storageWarning} />
       ) : (
         <main id="main-content" className="loading-shell">
           Opening your planner…
@@ -95,7 +95,7 @@ export default function Quick() {
   );
 }
 
-function Builder({ saved, warning, clear }: { saved: SavedJourney; warning: string; clear: () => void }) {
+function Builder({ saved, warning }: { saved: SavedJourney; warning: string }) {
   const router = useRouter();
   const [initial] = useState(() => initialState(saved));
   const [input, setInput] = useState(initial.input);
@@ -558,13 +558,13 @@ function Builder({ saved, warning, clear }: { saved: SavedJourney; warning: stri
           />
           {step === 1 ? (
             <>
-              <h2>Have a bigger goal?</h2>
+              <h2>Want a personal interview?</h2>
               <p>
-                Finishing a project, aiming for a number, or still deciding? I’ll ask 12–20 questions and
-                build a plan around your answers.
+                Pal asks 12–20 quick questions about your life and builds a resolution with a check-in guide
+                for your AI agent.
               </p>
               <Link href={editing ? '/start?edit=1' : '/start'}>
-                <Sparkles size={17} /> Take the AI quiz
+                <Sparkles size={17} /> Start the AI interview
               </Link>
             </>
           ) : (
@@ -605,20 +605,6 @@ function Builder({ saved, warning, clear }: { saved: SavedJourney; warning: stri
           <span role="status">{message || warning}</span>
         ) : (
           <span>Quick plans are built in this browser. No AI required.</span>
-        )}
-        {!editing && (step > 1 || saved.quickDraft) && (
-          <button
-            onClick={() => {
-              if (confirm('Clear your saved drafts, including any unfinished quiz?')) {
-                leaving.current = true;
-                clear();
-                track('clear');
-                router.replace('/');
-              }
-            }}
-          >
-            Clear draft
-          </button>
         )}
       </div>
     </main>

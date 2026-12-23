@@ -1,11 +1,16 @@
 import Link from 'next/link';
-import { BookOpen, Sparkles } from 'lucide-react';
+import { BookOpen, ShieldCheck, Sparkles } from 'lucide-react';
 import { version } from '../package.json';
 import { Toy } from './pal';
+import { StartOver } from './start-over';
+import s from './header.module.css';
 
 const appVersion = `v${version.replace(/\.0$/, '')}`;
 
-export function Header({ minimal = false, resume = false }: { minimal?: boolean; resume?: boolean }) {
+type HeaderProps = { minimal?: boolean; resume?: boolean; draft?: 'interview' | 'quick' };
+
+export function Header({ minimal = false, resume = false, draft }: HeaderProps) {
+  const canReset = minimal || resume || !!draft;
   return (
     <header className="mast no-print">
       <div className="mast-inner">
@@ -15,31 +20,35 @@ export function Header({ minimal = false, resume = false }: { minimal?: boolean;
             Resolution<span>Pal</span>
           </span>
         </Link>
-        {minimal ? (
-          <Link href="/privacy" className="privacy-link">
-            Privacy
-          </Link>
-        ) : (
-          <nav aria-label="Main navigation">
-            <a href="#how-it-works" className="how-link">
-              How it works
-            </a>
-            <a href="#examples" className="how-link">
-              Example plans
-            </a>
-            <Link href={resume ? '/plan' : '/start'} className="mast-action">
-              {resume ? (
-                <>
-                  <BookOpen size={18} /> My plan
-                </>
-              ) : (
-                <>
-                  <Sparkles size={18} /> Take the quiz
-                </>
-              )}
+        <nav aria-label="Main navigation" className={s.actions} data-saved={canReset}>
+          {minimal ? (
+            <Link href="/privacy" className="privacy-link" aria-label="Privacy">
+              <ShieldCheck size={18} aria-hidden />
+              <span>Privacy</span>
             </Link>
-          </nav>
-        )}
+          ) : (
+            <>
+              <a href="#how-it-works" className="how-link">
+                How it works
+              </a>
+              <a href="#examples" className="how-link">
+                Example plans
+              </a>
+              <Link href={resume ? '/plan' : '/start'} className="mast-action">
+                {resume ? (
+                  <>
+                    <BookOpen size={18} /> My plan
+                  </>
+                ) : (
+                  <>
+                    <Sparkles size={18} /> {draft === 'interview' ? 'Continue interview' : 'Start interview'}
+                  </>
+                )}
+              </Link>
+            </>
+          )}
+          {canReset && <StartOver />}
+        </nav>
       </div>
     </header>
   );

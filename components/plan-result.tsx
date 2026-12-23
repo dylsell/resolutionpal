@@ -14,7 +14,8 @@ import { track } from '@/lib/client';
 import { Header, Footer } from './header';
 import { Arrow, Check, Clock, Heart, Leaf, Spark } from './icons';
 import { Backup, Restore } from './backup';
-import PlanExports from './plan-exports';
+import PlanExports, { ExportProvider } from './plan-exports';
+import AgentBrief from './agent-brief';
 import Pitch from './pitch';
 import { CalendarDays, Compass, Map as MapIcon, Pencil } from 'lucide-react';
 import { canCreditDay, logSession } from '@/lib/log-session';
@@ -106,7 +107,7 @@ export default function PlanResult() {
             with a backup.
           </p>
           <Link
-            href={journey.quickDraft || !hasQuizDraft(journey) ? '/quick' : '/start'}
+            href={journey.quickDraft && !hasQuizDraft(journey) ? '/quick' : '/start'}
             className="button button-primary"
           >
             {journey.quickDraft || hasQuizDraft(journey) ? 'Continue my plan' : 'Build my plan'} <Arrow />
@@ -227,7 +228,7 @@ export default function PlanResult() {
     );
   }
   return (
-    <>
+    <ExportProvider key={intake.startDate} plan={plan} intake={intake} quick={quick}>
       <Header minimal />
       <main id="main-content" className="result-page plan-workspace section-container">
         <div className="result-topbar no-print">
@@ -259,6 +260,7 @@ export default function PlanResult() {
             </span>
             <span>Starting {formatDate(intake.startDate)}</span>
           </div>
+          <AgentBrief />
           <nav id="plan-menu" className="plan-menu no-print" aria-label="Your plan">
             {tabs.map(([id, label, Icon]) => (
               <button key={id} id={'tab-' + id} aria-pressed={view === id} onClick={() => navigate(id)}>
@@ -619,7 +621,7 @@ export default function PlanResult() {
           </section>
         </div>
         <div data-pane={view === 'reminders'}>
-          <PlanExports key={intake.startDate} plan={plan} intake={intake} quick={quick} />
+          <PlanExports />
           <Backup plan={plan} intake={intake} quick={quick} />
           <div className="result-footer-actions no-print">
             <div>
@@ -671,7 +673,7 @@ export default function PlanResult() {
         </div>
       </main>
       <Footer />
-    </>
+    </ExportProvider>
   );
 }
 function CopyIcon() {

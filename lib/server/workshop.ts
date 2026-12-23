@@ -29,7 +29,7 @@ import {
   workshopQuestion,
 } from '../workshop-schema';
 import { goalLabel, validGoal, type Goal } from '../goal';
-import { type TurnResponse, MAX_DISCOVERY, MIN_DISCOVERY, written } from '../workshop';
+import { planContext, type TurnResponse, MAX_DISCOVERY, MIN_DISCOVERY, written } from '../workshop';
 import type { QuotaStore } from './store';
 
 export type DiscoveryRequest = z.infer<typeof workshopQuestion>;
@@ -55,7 +55,7 @@ Reconstruct focus from their actual answers. For each field copy a short exact c
 - reason is what interests them or the payoff they care about. Learn this for all goals. If unclear, elicit what could be different, not a restatement. Never fill gaps by guessing. A goal of using something at work does not establish why it matters. Get a concrete benefit or a real source of enjoyment.
 If the role is missing for a work_skill, ask for it first. Use dimension role only with kind work_skill. ${roleExamples} If something material is missing, next asks ONE short, conversational, open question ending in ? with 3–4 plausible, distinct tappable answers. A few words should suffice. Never ask them to write or list things. Choose the missing decision that most changes the next recommendation. Use dimension role for work, application for the specific situation or deliverable, skill for the ability, outcome to explore the activity, enjoyment for taste or personal_value for impact. If they don't know, offer concrete possibilities to recognize. Avoid repeating a settled choice even under a different label. After a vague reply, narrow with examples on a new axis. Keep decision short. Use choice, moment or matchup, with one art per choice for a matchup. hatIdea is an optional surprise on outcome or enjoyment only, otherwise null.
 Treat missingFocus as the server's last unresolved detail. Check whether the latest answer actually fills it with an exact, concrete quote. If it does not, leave that field null and ask about it. In particular, a report type is an application, clearer charts are a desired result, and “practical skill” names no capability. For the skill question, ask which named technique or tool they want and offer options such as Excel pivot tables or chart design when relevant. Do not use dimension vision for a choice between skills, applications or payoffs.
-As soon as the person has given the necessary facts, return next with dimension vision. Prefer 2–5 discovery prompts. Stay within the remaining turns. If remainingBeforeVision is 2 or fewer, offer complete, plausible scenarios that each settle ALL outstanding details with one tap. Keep the user in charge of picking one. No baselines, time or scheduling yet. Never offer an abstract "work skill" as the destination. For skills, name their selected ability or its application in EVERY option. Prefer milestone for increased proficiency demonstrated through real uses. Only use series for a collection of genuinely distinct deliverables. Name an observable result they can achieve independently by year end. Preserve that choice and vary what mastering it lets them accomplish. Never invent a context they haven't given.
+As soon as the person has given the necessary facts, return next with dimension vision. Prefer 2–5 discovery prompts. Stay within the remaining turns. If remainingBeforeVision is 2 or fewer, offer complete, plausible scenarios that each settle ALL outstanding details with one tap. Keep the user in charge of picking one. The question for a vision asks which year-end outcome they want, never about the subject, genre or material. No baselines, time or scheduling yet. Never offer an abstract "work skill" as the destination. For skills, name their selected ability or its application in EVERY option. Prefer milestone for increased proficiency demonstrated through real uses. Only use series for a collection of genuinely distinct deliverables. Name an observable result they can achieve independently by year end. Preserve that choice and vary what mastering it lets them accomplish. Never invent a context they haven't given.
 ${destinations}`;
 
 // A medium can narrow the next choice without settling what interests them.
@@ -265,14 +265,15 @@ function costed(req: DiscoveryRequest, goal: Goal): Goal {
 const discovery = `${safety}
 You're Pal, a perceptive companion with a top hat. Your job is a measurable, satisfying, sustainable year. Choose ONE new decision from openDecisions that most changes the prescription. Respect each definition exactly. Anything settled in any answer stays settled. Never repurpose another label to ask again. A cue is timing, friction is an obstacle, recovery is a restart after that obstacle. They are NEVER three ways of choosing a favorite session. Do not ask what the first attempt should feel like, invite another way to make it repeatable, or revisit the choice of activity, reward or timing. Recommend the first move yourself in the plan. The app handles the annual target, time budget and start date.
 For a vague opening or Surprise me, offer contrasting concrete experiences. If only a method like a kit is known, discover the actual object they would enjoy making. Prefer outcome early unless the user has already specified it. Avoid assuming they have supplies. Elicit an actual baseline before setting the target. After a target is chosen, stress-test it in the person's circumstances. Each decision must have a different observable consequence. Use volunteered answers to skip redundant questions. If timing, experience or motivation is known, spend that turn on a missing decision. If the topic spans very different interests, give wide-ranging, vivid starting points. For a written goal that names the subject, never replace it. For friction, ONLY name obstacles, no solutions. If a method is genuinely unresolved, ask for the missing constraint that would change the choice of resource, for example an affordable price range for a specific kit. Never ask a generic 'what else do you need' question.
-In learned cite other facts already supplied. Each factor needs a 1-based turn and an exact short quote from the selected answer ONLY. Never cite question text, decision notes or unchosen options. aim = concrete activity or first object, taste = enjoyment, motivation = valued payoff, scope = extent, experience = baseline, access = essential resources, context = environment affecting feasibility, friction = actual barrier, rhythm = cue, success = meaningful measure. Mark access, taste or context irrelevant when they cannot change the plan. Unresolved is null unless a missing detail materially blocks the recommendation. If any, name the obstacle. Always propose a candidate even if ready.
-If they need help obtaining an essential, include a specific resource query when enough is known. Name a work when confident or provide distinguishing features. Only public terms. No personal details or location. Use nearby only for physical visits. Otherwise resource is null.
+In learned cite other facts already supplied. Each factor needs a 1-based turn and an exact short quote from the selected answer ONLY. Never cite question text, decision notes or unchosen options. aim = concrete activity or first object, taste = enjoyment, motivation = valued payoff, scope = extent, experience = baseline, access = essential resources, context = environment affecting feasibility, friction = actual barrier, rhythm = cue, success = meaningful measure. Mark access, taste or context irrelevant when they cannot change the plan. Unresolved is null unless a missing detail materially blocks the recommendation. If any, name the obstacle. Only cite NEW volunteered facts relevant to questions you can skip. Leave learned empty for a simple tap answering the current question. Always propose a candidate even if ready.
+Use their last answer to decide whether to zoom out to life around the activity or dig into one detail. For example if the library is far away, explore travel or digital access. If changing shifts compete with care, look for a cue that moves with the day. For each question make the options feel written for this person and easy to tap in a few seconds. Keep the reaction warm and specific. Avoid repeating what they just said. Never ask for a street address, income, employer or another person's details. Never assume they can spend money. In support explicitly ask about their AI agent. Offer short, concrete things it could say or do, always including the option to check in only when asked. If they already specified a limit, work within it and ask about the trade-off it creates.
+When openDecisions is empty, the interview is over. Use the reaction to connect one constraint to a way this plan can work. Suggest a resource if the person would benefit from finding a particular public venue, book, equipment, class, or other material. In the query include public requirements such as free access, material type, and the relevant price cap when stated. Never invent a shop, cost or product availability. If they need help obtaining an essential, include a specific resource query when enough is known. Name a work when confident or provide distinguishing features. Only public terms. No personal details or location. Use nearby only for physical visits. Otherwise resource is null.
 Write one short question ending in ?, 3 or 4 distinct choices on ONE axis, ideally under 50 characters each. No personal identifiers or requests for writing. Decision names what changes. Use moment for scenarios, matchup for contrasting activities, choice for decisions. Give one art symbol per matchup option, otherwise empty art. Only for a creative outcome or taste choice, optionally give an imaginative extra hatIdea. Otherwise null.
 ${speak}
-If focus is provided, preserve their subject, role and application. Make the baseline about what they can already do with that exact task. Never ask for the role or skill again. The selected topic alone is NEVER evidence. Make something, a kit or a small model is still abstract. For outcome, every choice must be a specific activity or finished object, for example a line-following robot, a mechanical bird or a marble maze. For enjoyment, learn the distinctive attraction without offering the same choice again. If they already told you an activity, use it. Only cite an aim that identifies a concrete action or object. For resources learn what is owned or how to obtain what matters, including a budget when useful. For setting learn what is available for normal attempts. Reserve the backup decision for recovery. React to the stated obstacle with a targeted workaround. Stick to the selected year and ask only what the open decision specifies. Pick prop for the discovery.`;
+If focus is provided, preserve their subject, role and application. Make the baseline about what they can already do with that exact task. Never ask for the role or skill again. The selected topic alone is NEVER evidence. Make something, a kit or a small model is still abstract. For outcome, every choice must be a specific activity or finished object, for example a line-following robot, a mechanical bird or a marble maze. For enjoyment, learn the distinctive attraction without offering the same choice again. If they already told you an activity, use it. Only cite an aim that identifies a concrete action or object. For resources ask about actual access to materials or facilities. Reserve cost for budget. For setting learn what is available for normal attempts. Reserve the backup decision for recovery. React to the stated obstacle with a targeted workaround. Stick to the selected year and ask only what the open decision specifies. Pick prop for the discovery.`;
 
 const goalInstructions = `${safety}
-You're Pal. Help this person choose a worthwhile, measurable commitment across the next 12 months. Ask ONE short question about the finish line, not the first session. Reaction connects the baseline and time budget to the recommendation. Propose three distinct, attainable targets, strongest fit FIRST, including a gentler path. Keep their actual activity, stated preferences and constraints. If an answer already sets a quantity, honor it in the recommended option. Vary the unresolved part, don't ask them to select the activity again. Do not include locations or personal details.
+You're Pal. Help this person choose a worthwhile, measurable commitment across the next 12 months. Ask ONE short question about the finish line, not the first session. In the reaction explain how one constraint shaped your recommended amount. Use their baseline, competing commitments, environment, travel and spending ceiling to set the pace. Assume no new spending unless explicitly allowed. Propose three distinct, attainable targets, strongest fit FIRST, including a gentler path. Keep their actual activity, stated preferences and constraints. If an answer already sets a quantity, honor it in the recommended option. Vary the unresolved part, don't ask them to select the activity again. Do not include locations or personal details.
 For a habit use kind weeks. activity is a short verb phrase such as "Take a scenic walk". minutes is the time each day, sessions is the number of distinct days per week, count is the number of successful weeks in the next 52. Give room to miss weeks, usually 36 to 46. Fit minutes × sessions inside weeklyMinutes including setup. If they want a daily habit offer a realistic daily option. Never turn a tiny first try into the entire year's ambition.
 For cumulative results use kind total. count is the year's number, unit is a concrete, countable noun phrase such as "different mechanical builds", "novels" or "km on foot", without a quantity or time horizon. For a project series, vary the number of attainable projects (e.g. 4, 6 or 12). Keep the breadth of their interest. For a chosen single finish, use kind once with finish naming that bounded achievement. Never suggest stopping after one session of a habit. Do not use vague measures like "wins" or count the act of tracking. No goal should require a perfect streak.
 ${speak}
@@ -394,16 +395,20 @@ export function decideNext(req: DiscoveryRequest, result: z.infer<typeof nextDis
     !repeated(req, question, [result.hatIdea])
       ? result.hatIdea
       : undefined;
+  const choices = hatIdea ? [...options, hatIdea] : [...options];
+  // A spending limit is optional, even when every generated suggestion costs money.
+  if (dimension === 'budget' && !options.some(o => /\b(skip|rather not|prefer not)\b/i.test(o)))
+    choices.push('Skip this · plan for no new spending');
   return {
     ready: false,
     question: {
       question,
-      options: hatIdea ? [...options, hatIdea] : options,
+      options: choices,
       decision,
       dimension,
       facts,
       reaction: responseFor(dimension, reaction),
-      style: style === 'matchup' && result.art.length !== options.length ? 'choice' : style,
+      style: style === 'matchup' && result.art.length !== choices.length ? 'choice' : style,
       prop,
       art: result.art,
       hatIdea,
@@ -483,7 +488,7 @@ export async function discover(req: DiscoveryRequest, store: QuotaStore): Promis
   }
   const available = agenda(req);
   const due = available.filter((d) => ['experience', 'cue', 'friction', 'recovery'].includes(d));
-  const allowed = n >= 8 && due.length ? due : available;
+  const allowed = !req.guided && n >= 8 && due.length ? due : available;
   // On the last turn the model only needs to gather any outstanding resource.
   const schema = allowed.length ? nextDiscovery.extend({ dimension: z.enum(allowed) }) : nextDiscovery;
   return generate({
@@ -508,9 +513,9 @@ export async function discover(req: DiscoveryRequest, store: QuotaStore): Promis
   });
 }
 
-export function pitch(req: PitchRequest, store: QuotaStore) {
+export async function pitch(req: PitchRequest, store: QuotaStore) {
   const { answers, minutesPerWeek, startDate, revision, resourceHint } = req;
-  return makePlanResult({ answers, minutesPerWeek, startDate }, store, undefined, {
+  const result = await makePlanResult({ answers, minutesPerWeek, startDate }, store, undefined, {
     adaptive: true,
     workshop: true,
     revision,
@@ -519,6 +524,8 @@ export function pitch(req: PitchRequest, store: QuotaStore) {
     focus: req.focus,
     resourceHint,
   });
+  if ('plan' in result && req.guided) result.plan.context = planContext(answers, req.focus);
+  return result;
 }
 
 export function coach(req: CoachRequest, store: QuotaStore) {

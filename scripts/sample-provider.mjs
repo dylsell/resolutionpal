@@ -78,23 +78,62 @@ const surprises = [
   'A no-spend weekend adventure',
   'A postcard from my own street',
 ];
+// The server chooses the open decisions. A new branch or an edit can
+// legitimately shift these to a different turn in the conversation.
+const life = {
+  setting: [
+    'Where could you do this without a special trip?',
+    ['A quiet corner at home', 'A shared workspace', 'A public place nearby'],
+    'plant',
+  ],
+  commitment: [
+    'What needs to stay protected in your week?',
+    ['Family dinners', 'My changing shifts', 'An early bedtime'],
+    'clock',
+  ],
+  budget: [
+    'What can you set aside for this?',
+    ['Keep it free', 'Up to $20 total', 'Up to $60 total', 'I’d rather skip this'],
+    'coin',
+  ],
+  support: [
+    'How should your agent check in after a missed week?',
+    ['Ask gently what happened', 'Ask directly for my next attempt', 'Help me try an easier version'],
+    'heart',
+  ],
+};
 function demo(data, format) {
   const a = data.answers?.map((t) => t.answer) ?? [];
   let id = categories.indexOf(a[0]);
-  if (id < 0) id = 6;
+  if (a[0] === 'Read for pleasure') id = 1;
+  if (a[0] === 'Save family stories') id = 3;
+  if (id < 0) id = 6; // Sketching or a free-form starting point.
   const [title, options, action, small, prop, path] = examples[id];
   const things = options.split('|');
   const starter = a[1] ?? things[0];
-  const need = id === 2 && a[5] === 'Find me a beginner kit';
-  const resource = need
+  const access = data.answers?.find((t) => t.dimension === 'resources')?.answer;
+  const budget = data.answers?.find((t) => t.dimension === 'budget')?.answer;
+  const library = id === 1 && access === 'Help me borrow a book';
+  const need = library || (id === 2 && access === 'Find me a beginner kit');
+  const resource = library
     ? {
-        scope: 'anywhere',
-        title: 'Start with the right kit',
-        purpose: 'Look for a kit with the parts for your first build.',
-        query:
-          starter + ' beginner kit ' + (starter.includes('robot') ? 'Pololu Romi chassis wheels motors' : ''),
+        scope: 'nearby',
+        title: 'Find a library near you',
+        purpose: 'Check the library catalog for a free copy of your first book.',
+        query: 'free public library book catalog',
       }
-    : null;
+    : need
+      ? {
+          scope: 'anywhere',
+          title: 'Start with the right kit',
+          purpose: 'Look for a kit with the parts for your first build.',
+          query:
+            starter +
+            ' beginner kit ' +
+            (starter.includes('robot') ? 'Pololu Romi chassis wheels motors' : '') +
+            (budget === 'Up to $60 total' ? ' up to $60 total' : ''),
+        }
+      : null;
   if (format === 'pal_vision') {
     const destinations = [
       [
@@ -181,106 +220,98 @@ function demo(data, format) {
       targets,
     };
   }
-  const turns = [
-    ['outcome', 'Which would you love to try first?', things, prop],
-    [
-      'personal_value',
-      'What would make that feel worth your time?',
-      ['The joy of figuring it out', 'A break from my screen', 'Sharing it with someone'],
-      'heart',
-    ],
-    null, // Vision
-    [
-      'experience',
-      'How often have you done this in the past month?',
-      ['I’m starting from zero', 'Once or twice', 'Most weeks'],
-      prop,
-    ],
-    [
-      'resources',
-      'What do you have for ' + starter.toLowerCase() + '?',
-      id === 2
-        ? ['Find me a beginner kit', 'I already have the parts', 'I want to use recycled materials']
-        : ['Everything I need', 'I’d like a free way in', 'A friend can help'],
-      'gift',
-    ],
-    null, // Commitment
-    [
-      'cue',
-      'Imagine a normal week. When would you slip this in?',
-      ['Right after waking up', 'After the dishes', 'On my lunch break'],
-      'clock',
-    ],
-    [
-      'friction',
-      'The week went sideways. What got in the way?',
-      ['I ran out of time', 'I lost interest', 'I didn’t know how to start'],
-      'shoe',
-    ],
-    [
-      'recovery',
-      'Which backup would you actually take?',
-      ['A two-minute version', 'Try again tomorrow morning', 'Ask for a little help'],
-      'heart',
-    ],
-    [
-      'adaptation',
-      'What would tell you it’s time to try a different approach?',
-      ['Two weeks below my target', 'The challenge disappears', 'I stop looking forward to it'],
-      'star',
-    ],
-  ];
-  if (id === 0) {
-    turns[1] = [
-      'personal_value',
-      'What draws you to walking?',
-      ['The scenery', 'More energy', 'Time to catch up with a friend'],
-      'heart',
-    ];
-    turns[4] = [
-      'setting',
-      'What’s an easy walk from your door?',
-      ['A path through a park', 'A few quiet blocks', 'A covered walkway'],
-      'shoe',
-    ];
-    turns[8] = [
-      'recovery',
-      'If a week slips by, what gets you moving again?',
-      ['Two minutes at my usual time', 'Join a friend for one walk', 'Move my walk to lunch'],
-      'heart',
-    ];
-  }
   if (format === 'pal_discovery') {
-    if (data.vision?.prerequisite === 'none') turns.splice(4, 1);
-    const [dimension, question, choices, item] = turns[a.length - 1] ?? [
-      'enjoyment',
-      'What draws you in?',
-      ['A photo', 'A note', 'Tell a friend'],
+    const prompts = {
+      outcome: ['Which would you love to try first?', things, prop],
+      personal_value:
+        id === 0
+          ? [
+              'What draws you to walking?',
+              ['The scenery', 'More energy', 'Time to catch up with a friend'],
+              'heart',
+            ]
+          : [
+              'What would make that feel worth your time?',
+              ['The joy of figuring it out', 'A break from my screen', 'Sharing it with someone'],
+              'heart',
+            ],
+      experience: [
+        'How often have you done this in the past month?',
+        ['I’m starting from zero', 'Once or twice', 'Most weeks'],
+        prop,
+      ],
+      resources: [
+        'What do you have for ' + starter.toLowerCase() + '?',
+        id === 2
+          ? ['Find me a beginner kit', 'I already have the parts', 'I want to use recycled materials']
+          : id === 1
+            ? ['Help me borrow a book', 'I have a book ready', 'I can borrow one from a friend']
+            : ['Everything I need', 'I’d like a free way in', 'A friend can help'],
+        'gift',
+      ],
+      cue: [
+        'Imagine a normal week. When would you slip this in?',
+        ['Right after waking up', 'After the dishes', 'On my lunch break'],
+        'clock',
+      ],
+      friction: [
+        'The week went sideways. What got in the way?',
+        ['I ran out of time', 'I lost interest', 'I didn’t know how to start'],
+        'shoe',
+      ],
+      recovery:
+        id === 0
+          ? [
+              'If a week slips by, what gets you moving again?',
+              ['Two minutes at my usual time', 'Join a friend for one walk', 'Move my walk to lunch'],
+              'heart',
+            ]
+          : [
+              'Which backup would you actually take?',
+              ['A two-minute version', 'Try again tomorrow morning', 'Ask for a little help'],
+              'heart',
+            ],
+      adaptation: [
+        'What would tell you it’s time to try a different approach?',
+        ['Two weeks below my target', 'The challenge disappears', 'I stop looking forward to it'],
+        'star',
+      ],
+      ...life,
+      setting:
+        id === 0
+          ? [
+              'What’s an easy walk from your door?',
+              ['A path through a park', 'A few quiet blocks', 'A covered walkway'],
+              'shoe',
+            ]
+          : life.setting,
+    };
+    // pal_explore reuses the first two sample prompts before there is a decision list.
+    const open = data.openDecisions ?? { [a.length === 1 ? 'outcome' : 'personal_value']: true };
+    const complete = !Object.keys(open).length;
+    const dimension = Object.keys(prompts).find((d) => d in open) ?? Object.keys(open)[0] ?? 'progress';
+    const [question, choices, item] = prompts[dimension] ?? [
+      'What would you like to keep?',
+      ['A photo', 'A note', 'Just my total'],
       'star',
     ];
-    const complete = a.length >= 10;
     const reaction =
-      dimension === 'adaptation'
-        ? 'Let’s pick a sign that it’s time for a change.'
-        : ([
-            '',
-            'Let’s see what catches your eye.',
-            'I’m picturing ' + starter.toLowerCase() + '. Let’s give it a reason to stick.',
-            'Let’s see where you’re starting.',
-            'Let’s get the starting point right.',
-            'I’ll build around what you can access.',
-            '',
-            'Time to find a spot in your week.',
-            'Now let’s protect that little window.',
-            'I’ll make room for a second chance.',
-            'We’ve got a way in and a way back.',
-          ][a.length + (data.vision?.prerequisite === 'none' && a.length >= 6 && !complete ? 1 : 0)] ??
-          'Your plan is taking shape.');
+      {
+        outcome: 'Let’s see what catches your eye.',
+        personal_value: 'I’m picturing ' + starter.toLowerCase() + '. Let’s give it a reason to stick.',
+        experience: 'Let’s get the starting point right.',
+        resources: 'I’ll build around what you can access.',
+        cue: 'Time to find a spot in your week.',
+        friction: 'Now let’s protect that little window.',
+        recovery: 'I’ll make room for a second chance.',
+        adaptation: 'Let’s pick a sign that it’s time for a change.',
+        support: 'You get to choose how your agent helps.',
+      }[dimension] ?? 'Your plan is taking shape.';
     return {
       learned: a.length >= 2 ? [{ factor: 'aim', turn: 2, quote: starter.slice(0, 90) }] : [],
       irrelevant: [],
       unresolved: complete ? null : question,
-      dimension: complete ? (Object.keys(data.openDecisions)[0] ?? dimension) : dimension,
+      dimension,
       decision: dimension,
       question,
       options: choices,
@@ -337,7 +368,7 @@ function demo(data, format) {
     subject === things[0] ? action : 'Try a five-minute experiment with ' + subject.toLowerCase() + '.';
   return {
     scope: finite ? 'one_off' : 'year',
-    scopeEvidence: finite ? a[6] : null,
+    scopeEvidence: finite ? data.chosenHorizon : null,
     starterAccess: need ? 'need_to_find' : 'not_needed',
     resourceEvidence: null,
     clarification: null,
@@ -374,11 +405,13 @@ function demo(data, format) {
         ...(need
           ? [
               {
-                title:
-                  (intent === 'first' ? 'Try a kit from a makerspace for ' : 'Find the kit for ') +
-                  subject.toLowerCase(),
-                detail:
-                  intent === 'first'
+                title: library
+                  ? 'Borrow a library book'
+                  : (intent === 'first' ? 'Try a kit from a makerspace for ' : 'Find the kit for ') +
+                    subject.toLowerCase(),
+                detail: library
+                  ? 'Check your local library’s catalog for All Systems Red by Martha Wells.'
+                  : intent === 'first'
                     ? 'Ask a local makerspace whether you can try a rolling chassis before buying.'
                     : 'Check the illustrated parts list before ordering. For a rolling robot, look for a chassis with wheels and motors.',
                 kind: 'acquire',
@@ -452,7 +485,9 @@ function scripted(data, format) {
   const work =
     data.focus?.kind === 'work_skill' ||
     a.some((t) =>
-      /(?:skill|excel|spreadsheet|pivot table).*(?:at work|job|for work)|store manager|inventory manager|teach middle school/i.test(t),
+      /(?:skill|excel|spreadsheet|pivot table).*(?:at work|job|for work)|store manager|inventory manager|teach middle school/i.test(
+        t,
+      ),
     );
   if (work && format === 'pal_explore') {
     const role =
@@ -462,7 +497,7 @@ function scripted(data, format) {
       get('application') ?? a[0].match(/weekly quiz results|stock discrepancies/i)?.[0] ?? null;
     const subject =
       get('skill') ?? a[0].match(/spreadsheet formulas|Excel(?: formulas)?|pivot tables/i)?.[0] ?? null;
-    const reason = get('personal_value') ?? null;
+    const reason = get('personal_value') ?? a[0].match(/find gaps/i)?.[0] ?? null;
     const focus = { kind: 'work_skill', role, subject, application, reason };
     const ask = (dimension, question, options, reaction) => ({
       focus,
@@ -549,11 +584,15 @@ function scripted(data, format) {
     };
   }
   if (work && format === 'pal_discovery') {
-    const done = !!get('recovery') && !!get('cue');
+    const done = !Object.keys(data.openDecisions).length;
     const prompts = {
       experience: [
         'What can you do with this tool today?',
         ['I’m new to it', 'Follow an example', 'Solve simple cases on my own'],
+      ],
+      personal_value: [
+        'What would spotting these gaps help you do?',
+        ['Give students faster feedback', 'Have a calmer Monday', 'Save time after school'],
       ],
       cue: [
         'When could you try a new example?',
@@ -567,6 +606,7 @@ function scripted(data, format) {
         'How would you restart after a busy week?',
         ['Try one row at my next break', 'Redo a familiar example', 'Book a shorter session'],
       ],
+      ...life,
     };
     const dimension =
       Object.keys(prompts).find((d) => d in data.openDecisions) ??
@@ -656,7 +696,7 @@ function scripted(data, format) {
             ' times this year. Each time I’ll ' +
             proof +
             '.',
-        why: context + ' You want to ' + reason.toLowerCase() + '.',
+        why: context + ' You want to ' + (get('personal_value') ?? reason).toLowerCase() + '.',
         successMeasure: 'Count a result when you verify it by hand and ' + proof + ' without help.',
         firstWeek: [
           {
@@ -726,7 +766,10 @@ createServer(async (req, res) => {
       data = JSON.parse(body.input);
     let output;
     if (body.tools) {
-      const text = 'Fit: The chassis kit includes two motors, two wheels and a ball caster. ';
+      const library = data.area === 'Boston, MA' && data.query.includes('library');
+      const text = library
+        ? 'Fit: Search the library catalog for a book. '
+        : 'Fit: The chassis kit includes two motors, two wheels and a ball caster. ';
       output = [
         { type: 'web_search_call', status: 'completed', action: { type: 'search', queries: [data.query] } },
         {
@@ -735,16 +778,17 @@ createServer(async (req, res) => {
             {
               type: 'output_text',
               text,
-              annotations: data.query.includes('Pololu')
-                ? [
-                    {
-                      type: 'url_citation',
-                      title: 'Pololu Romi Chassis Kit',
-                      url: 'https://www.pololu.com/product/3500',
-                      start_index: text.length,
-                    },
-                  ]
-                : [],
+              annotations:
+                library || data.query.includes('Pololu')
+                  ? [
+                      {
+                        type: 'url_citation',
+                        title: library ? 'Boston Public Library' : 'Pololu Romi Chassis Kit',
+                        url: library ? 'https://www.bpl.org/' : 'https://www.pololu.com/product/3500',
+                        start_index: text.length,
+                      },
+                    ]
+                  : [],
             },
           ],
         },

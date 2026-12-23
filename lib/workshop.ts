@@ -1,6 +1,13 @@
 import type { Focus } from './focus';
 import { setTally, goalLabel, validGoal, validTallies, type Goal, type Tally, type Vision } from './goal';
-import type { AdaptiveJourney, AdaptiveTurn, ResolutionPlan, SavedJourney } from './types';
+import {
+  contextFields,
+  type AdaptiveJourney,
+  type AdaptiveTurn,
+  type PlanContext,
+  type ResolutionPlan,
+  type SavedJourney,
+} from './types';
 import type { ResourceBrief } from './resources';
 import { addDays, localDate } from './dates';
 import { allowsWrittenAnswer, questionDimensions, isSingleLineAnswer } from './quiz';
@@ -100,6 +107,8 @@ const openDimensions = new Set([
   'enjoyment',
   'personal_value',
   'setting',
+  'commitment',
+  'budget',
   'resources',
   'friction',
   'method',
@@ -107,7 +116,10 @@ const openDimensions = new Set([
 export function openAt(turns: { dimension?: string }[], index: number) {
   let used = 0;
   for (let i = 0; i <= index; i++) {
-    const eligible = i === 0 || openDimensions.has(turns[i]?.dimension ?? '');
+    const eligible =
+      i === 0 ||
+      openDimensions.has(turns[i]?.dimension ?? '') ||
+      (turns[i]?.dimension === 'cue' && turns.slice(0, i).some((t) => t.dimension === 'budget'));
     const limit = Math.floor((3 * (Math.max(MIN_DISCOVERY, i + 1) + 2)) / 5);
     const open = eligible && used < limit;
     if (i === index) return open;
@@ -161,6 +173,21 @@ export function answers(turns: Turn[]) {
     answer ? [{ question, answer, dimension, decision, ...(source && { source }) }] : [],
   );
 }
+// Preserve the user's words separately from generated advice. This summary
+// deliberately excludes location searches, questions and unchosen options.
+export function planContext(turns: Pick<AdaptiveTurn, 'answer' | 'dimension'>[], focus?: Focus): PlanContext {
+  const result: PlanContext = {};
+  const response = (dimension: string) => turns.findLast((t) => t.dimension === dimension)?.answer;
+  for (const key of contextFields) {
+    const value =
+      key === 'motivation'
+        ? (response('personal_value') ?? focus?.reason ?? response('enjoyment'))
+        : response(key);
+    if (value) result[key] = value.replace(/[\r\n\u2028\u2029]+/gu, ' ');
+  }
+  return result;
+}
+
 export function fromLegacy(old?: AdaptiveJourney): Workshop {
   if (!old?.turns[0]) return blank();
   const unanswered = old.turns.findIndex((t) => !t.answer);

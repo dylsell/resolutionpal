@@ -242,3 +242,39 @@ describe('adaptive quiz drafts', () => {
     expect(readJourney()?.plan).toEqual(plan);
   });
 });
+
+describe('starting over', () => {
+  it('discards both the saved and in-memory draft and ignores a late save until navigation', async () => {
+    const storage = new Map([['unrelated', 'keep me']]);
+    vi.stubGlobal('window', { localStorage: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    } });
+    const { newJourney, persistJourney, readJourney, resetJourney } = await import('../lib/journey');
+    const draft = { ...newJourney(), step: 3 };
+    expect(persistJourney(draft)).toBe(true);
+    expect(resetJourney()).toBe(true);
+    expect(persistJourney({ ...draft, plan })).toBe(false);
+    expect(readJourney()).toBeNull();
+    expect([...storage]).toEqual([['unrelated', 'keep me']]);
+
+    vi.resetModules();
+    const fresh = await import('../lib/journey');
+    expect(fresh.readJourney()).toBeNull();
+    expect(fresh.persistJourney(fresh.newJourney())).toBe(true);
+  });
+
+  it('leaves the draft usable when the browser refuses to erase a readable plan', async () => {
+    const { newJourney, persistJourney, readJourney, resetJourney } = await import('../lib/journey');
+    const saved = { ...newJourney(), plan };
+    vi.stubGlobal('window', { localStorage: {
+      getItem: () => JSON.stringify(saved),
+      setItem: vi.fn(),
+      removeItem: () => { throw new DOMException('Blocked', 'SecurityError'); },
+    } });
+    expect(resetJourney()).toBe(false);
+    expect(readJourney()?.plan).toEqual(plan);
+    expect(persistJourney(saved)).toBe(true);
+  });
+});

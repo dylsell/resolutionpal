@@ -9,7 +9,10 @@ const hints: Partial<Record<QuestionDimension, string>> = {
   enjoyment: 'What sounds fun to you?',
   personal_value: 'What would change for you?',
   resources: 'What you have or need',
+  cue: 'e.g. Right after I drop the kids off',
   setting: 'Where this could fit',
+  commitment: 'What does your plan need to fit around?',
+  budget: 'e.g. Free, €20 a month or $50 total',
   friction: 'What usually gets in the way?',
   method: 'A detail that would help',
 };
@@ -66,7 +69,9 @@ export default function OpenAnswer({
       <small id="answer-hint">
         {turn.dimension === 'role'
           ? 'Just the work you do. Leave out names and employers.'
-          : 'A few words will do. Skip private details.'}
+          : turn.dimension === 'budget'
+            ? 'If you have a limit, include the currency and how often.'
+            : 'A few words will do. Skip private details.'}
       </small>
       <span className="tap-divider">Or tap an idea</span>
     </div>
