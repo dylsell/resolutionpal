@@ -1,0 +1,208 @@
+.print-stage-action, .print-week-title { display: none; }
+
+@media screen {
+  .plan-workspace .result-topbar { padding-top: 20px; }
+  .plan-workspace .result-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px clamp(8px, 5vw, 40px);
+    max-width: none;
+    margin: 0;
+    padding: clamp(20px, 4.5vw, 50px) 0 clamp(22px, 4vw, 40px);
+    text-align: start;
+  }
+  .plan-workspace .result-pal {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    width: clamp(58px, 14vw, 144px);
+    height: auto;
+    margin: 0;
+    border-radius: 47% 53% 51% 49% / 51% 44% 56% 49%;
+    background: #ffe4a4;
+  }
+  .plan-workspace .result-heading h1 {
+    margin: 0;
+    font-size: clamp(33px, 5.5vw, 66px);
+    line-height: 1.04;
+    letter-spacing: -.04em;
+  }
+  .plan-workspace .result-heading > p:not(.print-brand) { margin: 0; line-height: 1.55; }
+  .plan-workspace .plan-meta { justify-content: start; flex-wrap: wrap; gap: 4px 14px; margin: 0; }
+
+  .plan-workspace .first-week-section { padding-top: 0; }
+  .plan-workspace .result-section-heading { margin-bottom: 12px; }
+  .plan-workspace .first-week-section .first-week-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .plan-workspace .first-week-grid:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+  .plan-workspace .first-week-grid > .now-card { grid-column: 1 / -1; }
+  .plan-workspace .now-card {
+    width: 100%;
+    border: 1px solid #d2c6ee;
+    border-top: 5px solid var(--lilac-dark);
+    border-radius: 18px;
+    padding: clamp(17px, 4vw, 30px);
+    background: #f2ebfc;
+    overflow-wrap: anywhere;
+  }
+  .plan-workspace .now-card h3, .year-checkpoint h2 {
+    font: 600 clamp(26px, 4.3vw, 39px)/1.13 var(--display);
+    letter-spacing: -.02em;
+  }
+  .plan-workspace .now-card > p, .year-checkpoint-update > p {
+    max-width: 66ch;
+    margin: 8px 0 0;
+    color: var(--ink);
+    font-size: clamp(14px, 1.9vw, 17px);
+    line-height: 1.55;
+  }
+  .plan-workspace .now-card-context {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 12px;
+    flex-wrap: wrap;
+    width: 100%;
+    margin-bottom: 8px;
+    color: var(--lilac-dark);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .now-card-context .time-badge { white-space: nowrap; }
+  .plan-workspace .action-completion { margin-top: 14px; }
+  .now-card .button { min-height: 44px; }
+  .plan-workspace .first-session { max-width: 66ch; }
+
+  .year-checkpoint { margin-bottom: 27px; }
+  .year-checkpoint-choice { font-weight: 750; }
+  .smaller-start, .year-checkpoint-response { max-width: 66ch; margin-top: 10px; }
+  .smaller-start summary, .year-checkpoint-response summary {
+    width: fit-content;
+    padding-block: 12px;
+    font-size: 14px;
+    font-weight: 750;
+    color: var(--lilac-dark);
+    cursor: pointer;
+  }
+  .smaller-start p, .year-checkpoint-response p { margin: 0 0 9px; color: var(--muted); }
+  .year-checkpoint-options { display: flex; flex-wrap: wrap; gap: 8px; }
+  .year-checkpoint-options .button, .smaller-start .button { padding: 9px 12px; }
+  .year-checkpoint-options [aria-pressed="true"] { border-color: var(--lilac-dark); background: #e6d8fb; }
+  .year-checkpoint-undo { min-height: 44px; margin-top: 6px; }
+  .year-path-months > span { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; color: #365a44; }
+  .plan-workspace .result-footer-actions { padding-block: clamp(15px, 3vw, 23px); }
+  .plan-workspace .result-status:not(:empty) { margin-top: 10px; }
+}
+
+@media screen and (max-width: 600px) {
+  .plan-workspace .first-week-section .first-week-grid { grid-template-columns: minmax(0, 1fr); }
+  .plan-workspace .result-heading { align-items: start; }
+  .plan-workspace .result-pal { margin-top: 2px; }
+  .plan-workspace .result-heading > p, .plan-workspace .plan-meta { grid-column: 1 / -1; }
+  .plan-workspace .result-section-heading { flex-wrap: wrap; align-items: baseline; gap: 3px 12px; }
+}
+
+@media print {
+  .screen-week-title { display: none; }
+  .print-week-title, .print-stage-action { display: block; }
+  .plan-workspace .first-week-grid { display: flex; flex-direction: column; gap: 10px; }
+  .plan-workspace .first-week-grid > .action-card { order: var(--task-order); margin: 0; }
+  .plan-workspace .now-card-context { margin: 0 0 4px; }
+  .now-card-context > span:first-child { display: none; }
+  .print-stage-action { margin-top: 4px; }
+}
+
+@media screen {
+  .plan-workspace [data-pane="false"] { display:none; }
+  .plan-workspace.section-container { max-width: 1210px; }
+  main.plan-workspace .result-heading { padding: 16px 0 22px; display:block; }
+  main.plan-workspace .result-heading h1 { font-size: clamp(34px,3.6vw,48px); margin-bottom: 8px; }
+  main.plan-workspace .result-heading > p:not(.print-brand) { font-size: 18px; line-height:1.4; max-width: 78ch; }
+  .plan-workspace .plan-meta { display:none; }
+  main.plan-workspace:has(#tab-roadmap[aria-pressed="true"]) .plan-meta { display:flex; }
+  .plan-menu { display:flex; gap:26px; border-bottom: 2px solid #dce8f6; margin-top:16px; }
+  .plan-menu button { display:flex; align-items:center; justify-content:center; gap:8px; border-bottom:3px solid transparent; padding:11px 5px; margin-bottom:-2px; color:#4b6582; font-weight:850; }
+  .plan-menu button:hover { color:var(--plum); }
+  .plan-menu button[aria-pressed=true] { border-color:var(--plum); color:#1952d7; }
+  .plan-workspace .weekly { display:grid; grid-template-columns: minmax(0, 0.87fr) minmax(0, 1.13fr); gap: 22px; align-items:start; padding:0; background:none; border:0; box-shadow:none; }
+  .weekly .mission, .weekly .week-report { padding:clamp(20px,2.1vw,30px); background:#fff; border:1px solid var(--stroke); border-radius:24px; box-shadow:0 4px #dae9f7; }
+  .weekly .mission { background: linear-gradient(145deg, #fff9ea, #fff2c9); border-color:#f6dd99; box-shadow:0 4px #f3dc9e; }
+  .weekly .mission .chapter { font-size:14px; color:#835821; margin-top:8px; }
+  .weekly .mission h2 { margin:10px 0; font-size:clamp(25px,2.3vw,33px); text-wrap:pretty; }
+  .weekly .mission>p { line-height:1.5; }
+  .mission .trophies { float:right; width: 105px; margin: -5px -6px 7px 6px; }
+  .mission .trophies summary { font-size:13px; line-height:1.3; padding:4px 0; }
+  .mission .trophies:has(details[open]) { float:none; width:100%; margin-bottom:15px; }
+  .mission .trophies .little-pal { max-width:125px; }
+  .mission .trophies details[open] { background:#fffcf4; border-radius:15px; padding:10px; }
+  .mission .trophies button { font-weight:750; }
+  .resource-shortcut { color:#1849b6; display:inline-flex; align-items:center; font-weight:800; text-decoration:underline; text-underline-offset:4px; margin-top:10px; }
+  .launch-session { clear:both; padding-top:18px; display:flex; flex-direction:column; align-items:center; gap:10px; }
+  .launch-session>span { font-weight:850; color:#6e522a; font-size:15px; }
+  .launch-session small { font-weight:750; margin-bottom:5px; }
+  .mission .magic { width:100%; gap:10px; border-radius:16px; padding:15px 10px; font-size:20px; }
+  .tiny-session { color:#147054; font-weight:850; padding:12px; display:flex; align-items:center; gap:6px; }
+  .tiny-session:hover, .mission-links button:hover {text-decoration:underline; text-underline-offset:4px;}
+  .mission-links { border-top:1px solid #ecd6a1; padding-top:12px; margin-top:6px; display:flex; align-items:center; justify-content:space-between; gap:5px 10px; flex-wrap:wrap; clear:both; }
+  .mission-links button { display:flex; align-items:center; gap:5px; padding:6px 0; color:var(--deep); font-weight:800; font-size:15px; }
+  .weekly .week-report { margin-top:18px; padding:20px 22px; }
+  .week-report:only-child { margin-top:0; }
+  .week-report .chapter { font-size:14px; }
+  .weekly .week-report h2 { font-size:25px; min-height:auto; }
+  .week-report .pulse { margin:12px 0 3px; }
+  .week-report .pulse button { color: #234467; font-size:15px; }
+  .week-report .pulse button:hover {background: #f1f7ff;}
+  .week-report .pulse button[aria-pressed=true] { background:var(--plum); color:white; box-shadow: 0 2px var(--deep); }
+  .weekly .weekly-focus { margin-top:16px; font-size:16px; }
+  .plan-workspace .now-card { background: #fff; border-color: #d3e4f7; border-top-color: #659aff; }
+  .plan-workspace .year-path-stage {background:#fff; border-color:#d0e3f9; border-radius:20px;}
+  .plan-workspace .meaning-card {background:#fff2cf;}
+  .plan-workspace .meaning-success {background:#dff8ec;}
+  .plan-workspace .encouragement img { background: transparent; }
+  .plan-workspace .button-primary { border-color:var(--plum); }
+}
+@media screen and (max-width: 940px) {
+  .plan-workspace.section-container {padding:0 4% 32px;}
+  .weekly .week-report {padding:18px;}
+  .mission .trophies {width:90px;}
+  .mission-links button {font-size:14px;}
+}
+@media screen and (max-width: 760px) {
+  .plan-workspace .weekly { grid-template-columns:minmax(0,1fr); gap:20px; }
+  .plan-workspace .result-topbar {padding-top:10px; align-items:center;}
+  .plan-workspace .result-topbar .text-button, .plan-workspace .result-topbar .saved-label {font-size:13px;}
+  main.plan-workspace .result-heading {padding: 8px 0 18px;}
+  main.plan-workspace .result-heading > p:not(.print-brand) {font-size:16px;}
+  .plan-menu { gap:10px; justify-content: space-between; margin-top:12px; }
+  .plan-menu button { gap:5px; font-size:15px; padding-inline:2px; }
+  .plan-menu svg {width:17px;}
+  .mission .magic {font-size:18px;}
+  .mission .trophies summary {font-size:12px;}
+  .weekly .week-report .pulse {padding:0; display:flex; flex-wrap:wrap;}
+  .weekly .week-report .pulse button {flex:auto; padding:10px;}
+  .mission .tiny-session {font-size:15px;}
+  .launch-session {padding-top:12px;}
+  .weekly .mission {padding:16px 18px;}
+  .weekly .mission h2 {font-size:25px;}
+  .mission-links { padding-top:8px;}
+  .mission-links button { font-size:14px; }
+}
+@media screen and (max-width: 389px) {
+  .plan-menu button {font-size:14px;}
+  .plan-menu button svg {display:none;}
+  .weekly .mission {padding-inline:14px;}
+  .mission-links button {font-size:13px;gap:2px;}
+  .plan-workspace .result-topbar .text-button, .plan-workspace .result-topbar .saved-label {font-size:12px;}
+}
+
+@media screen {
+  .plan-workspace .first-week-section .section-date, .plan-workspace .time-badge {font-size:14px;}
+  .plan-workspace .action-card>p, .plan-workspace .first-session li, .plan-workspace .first-session dl, .plan-workspace .meaning-card p, .plan-workspace .kindness-card p, .plan-workspace .routine-list p {font-size:16px; line-height:1.5;}
+  .plan-workspace .action-card>p {max-width:70ch;}
+  .plan-workspace .meaning-card .eyebrow {font-size:12px;}
+  .plan-workspace .result-smallprint p {font-size:14px;}
+  .plan-workspace .result-footer-actions h2 {font-size:24px;}
+  .plan-workspace .result-footer-actions .button {font-size:15px; padding:13px 17px; gap:9px;}
+}

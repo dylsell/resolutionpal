@@ -1,0 +1,110 @@
+.reset {
+  display: inline-flex;
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+  min-height: 42px;
+  color: #274f83;
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.reset:hover {
+  color: var(--plum);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.dialog {
+  margin: auto;
+  width: min(420px, 90vw);
+  background: white;
+  color: var(--ink);
+  border-radius: 26px;
+  box-shadow: 0 12px 48px #0a264641;
+  padding: clamp(22px, 6vw, 32px);
+}
+
+.dialog::backdrop {
+  background: #0a234d75;
+}
+
+.dialog h2 {
+  font-size: 29px;
+  line-height: 1.15;
+}
+
+.dialog p {
+  margin-top: 12px;
+  color: #344d6d;
+}
+
+.dialog p[role='alert'] {
+  color: #a42635;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.choices button {
+  flex: 1 0 auto;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: var(--sky);
+  color: var(--deep);
+  font-weight: 850;
+}
+
+.choices button:last-child {
+  background: #b12e40;
+  color: white;
+}
+
+.choices button:hover {
+  filter: brightness(0.94);
+}
+
+@media (max-width: 1000px) {
+  :global(.mast) .actions {
+    gap: 18px;
+  }
+
+  :global(.mast) .actions[data-saved='true'] :global(.how-link) {
+    display: none;
+  }
+}
+
+@media (max-width: 565px) {
+  :global(.mast) .actions {
+    gap: 10px;
+  }
+
+  :global(.mast) .actions[data-saved='true'] :global(.mast-action) {
+    display: none;
+  }
+
+  .actions :global(.privacy-link) span {
+    display: none;
+  }
+
+  :global(.mast) .actions :global(.privacy-link) {
+    padding: 10px;
+    min-height: 42px;
+  }
+
+  .reset {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 365px) {
+  .reset svg,
+  .actions :global(.mast-action) svg {
+    display: none;
+  }
+}

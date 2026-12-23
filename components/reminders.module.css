@@ -1,0 +1,227 @@
+section.card {
+  container-type: inline-size;
+  margin: 0 0 26px;
+  padding: clamp(18px, 3.2vw, 32px);
+  border: 1px solid #d5e4f6;
+  border-radius: 26px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 4px #e1edfa;
+}
+.card h2 {
+  font-size: clamp(27px, 3vw, 34px);
+}
+.card > h2 + p {
+  margin-top: 5px;
+  font-size: 16px;
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  gap: clamp(24px, 4cqi, 44px);
+  margin-top: 20px;
+  align-items: start;
+}
+.toggle,
+.sessions label,
+.preview h3,
+.actions button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.toggle {
+  width: fit-content;
+  min-height: 44px;
+  font-size: 17px;
+  font-weight: 850;
+  cursor: pointer;
+}
+.toggle input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: #215ce5;
+  cursor: pointer;
+}
+.settings > div:has(.sessions) {
+  border-bottom: 1px solid var(--stroke);
+  padding-bottom: 16px;
+  margin-bottom: 10px;
+}
+.sessions {
+  min-width: 0;
+  margin: 5px 0 0;
+  padding: 0;
+  border: none;
+}
+.sessions legend,
+.sessions label,
+.settings .fields label {
+  font-size: 15px;
+  font-weight: 800;
+  min-width: 0;
+}
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(4px, 0.9cqi, 9px);
+  margin: 7px 0 11px;
+}
+.days button {
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1.5px solid #cbdbef;
+  color: #395473;
+  font-size: 16px;
+  font-weight: 850;
+  box-shadow: 0 2px #e1ecfa;
+}
+.days button:hover {
+  border-color: #215ce5;
+}
+.days button[aria-pressed='true'] {
+  background: #215ce5;
+  border-color: #215ce5;
+  color: white;
+  box-shadow: 0 2px #1543af;
+}
+.sessions p,
+.fields p,
+.hint,
+.card .note {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.sessions p[role='alert'] {
+  color: #913f17;
+}
+.sessions label {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 13px 0 0;
+}
+.settings .fields {
+  margin: 6px 0 0;
+}
+.settings .fields label {
+  flex: 1 1 120px;
+}
+.settings input[type='time'],
+.settings select {
+  background: #f5f9ff;
+  border: 1px solid #ccdff4;
+  border-radius: 12px;
+  padding: 6px 10px;
+  font: 750 16px / 1.3 var(--sans);
+  color: var(--ink);
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+}
+.card .preview {
+  padding: clamp(16px, 3cqi, 24px);
+  background: #eff6ff;
+  border-radius: 19px;
+  gap: 15px;
+  color: #415e7c;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.columns .preview {
+  margin-top: 0;
+}
+.preview h3 {
+  font-size: 22px;
+  color: var(--ink);
+}
+.preview p {
+  display: flex;
+  gap: 11px;
+}
+.preview svg {
+  color: #1953c5;
+  flex: none;
+}
+.preview p svg {
+  width: 19px;
+  height: 19px;
+  margin: 2px 0;
+}
+.card .preview strong {
+  display: block;
+  font-weight: 850;
+  font-size: 16px;
+  color: var(--ink);
+}
+.card .actions {
+  margin-top: 24px;
+  gap: 14px;
+}
+.card .actions button {
+  justify-content: center;
+  min-height: 48px;
+  border-radius: 14px;
+  font: 850 16px / 1.3 var(--sans);
+  color: #1550bc;
+  border: 1.5px solid #c3d8f4;
+}
+.actions button svg {
+  flex: none;
+}
+.card .actions button:hover {
+  background: #edf5ff;
+}
+.card .actions .calendar {
+  color: #fff;
+  background: #215ce5;
+  border-color: transparent;
+  box-shadow: 0 3px #1543af;
+}
+.card .actions .calendar:hover {
+  background: #174ac1;
+}
+.card .actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.card .status:not(:empty) {
+  font-weight: 800;
+  font-size: 15px;
+  margin-top: 16px;
+  color: #126352;
+}
+.card .note {
+  margin-top: 16px;
+}
+@container (max-width: 620px) {
+  .columns {
+    grid-template-columns: 1fr;
+    margin-top: 14px;
+    gap: 15px;
+  }
+  .actions button {
+    width: 100%;
+  }
+}
+@container (max-width: 315px) {
+  .toggle {
+    font-size: 15px;
+    gap: 7px;
+  }
+  .days button {
+    font-size: 14px;
+    border-radius: 10px;
+  }
+  .card .actions button {
+    padding: 10px 8px;
+    gap: 6px;
+    font-size: 15px;
+  }
+}
+@container (max-width: 275px) {
+  .actions button svg {
+    display: none;
+  }
+}
