@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { agenda, citationsFor, missing, needsGoal } from '../lib/server/agenda';
-import { type DiscoveryRequest, decideNext, weeklyPromise, exploreNext } from '../lib/server/workshop';
-import { goalLabel, type Goal } from '../lib/goal';
+import {
+  type DiscoveryRequest,
+  decideNext,
+  weeklyPromise,
+  exploreNext,
+  offerGoal,
+} from '../lib/server/workshop';
+import { goalLabel, validGoal, type Goal } from '../lib/goal';
 import { first, openAt, planContext } from '../lib/workshop';
 import { workshopQuestion } from '../lib/workshop-schema';
 import { createBackup, parseBackup } from '../lib/backup';
@@ -55,6 +61,51 @@ const question = {
 } as const;
 
 describe('a plan that fits a real week', () => {
+  it.each([
+    [30, 30, 30],
+    [30, 30, 45],
+    [45, 50, 55],
+  ])(
+    'keeps a distinct feasible choice for proposed %i-minute swims, including duplicates and over-budget options',
+    (a, b, c) => {
+      const req = swimmer();
+      const response = offerGoal(req, {
+        question: 'Which pace?',
+        reaction: 'Pick your pace!',
+        targets: [a, b, c].map((minutes) => ({
+          kind: 'weeks',
+          activity: 'Swim laps',
+          minutes,
+          sessions: 3,
+          count: 40,
+        })),
+      });
+      if (response.ready) throw Error('missing target choice');
+      const { options, targets } = response.question;
+      expect(new Set(options).size).toBe(options.length);
+      expect(options.length).toBeGreaterThanOrEqual(2);
+      expect(
+        targets?.every((g) => validGoal(g, 90) && g.kind === 'weeks' && g.activity === 'Swim laps'),
+      ).toBe(true);
+    },
+  );
+  it('keeps measurable alternatives when another uses a generic unit and never accepts a wholly generic set', () => {
+    const req = swimmer();
+    req.vision = { ...vision, kind: 'milestone' };
+    const generic = { kind: 'total' as const, unit: 'sessions', minutesPerUnit: 45, count: 30 };
+    const offer = {
+      question: 'What fits?',
+      reaction: 'Here we go!',
+      targets: [generic, { ...generic, unit: 'laps' }, { ...generic, unit: 'laps', count: 40 }],
+    };
+    const response = offerGoal(req, offer);
+    if (response.ready) throw Error('missing target choice');
+    expect(response.question.options).toEqual(['30 laps in 12 months', '40 laps in 12 months']);
+    expect(() => offerGoal(req, { ...offer, targets: [generic, generic, generic] })).toThrow(
+      'Invalid target choices',
+    );
+  });
+
   it('does not mistake a wish for a baseline or ask for another outcome when the opener gives both', () => {
     const req = swimmer();
     req.answers = [

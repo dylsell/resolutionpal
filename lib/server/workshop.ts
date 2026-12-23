@@ -28,7 +28,7 @@ import {
   workshopPlan,
   workshopQuestion,
 } from '../workshop-schema';
-import { goalLabel, validGoal, type Goal } from '../goal';
+import { adjustGoal, capacity, goalLabel, validGoal, type Goal } from '../goal';
 import { planContext, type TurnResponse, MAX_DISCOVERY, MIN_DISCOVERY, written } from '../workshop';
 import type { QuotaStore } from './store';
 
@@ -299,24 +299,64 @@ ${speak}
 Respect the chosen vision exactly. This is a choice of AMOUNT, so ask a short pace or quantity question. For practice, propose distinct rhythms that let them enjoy that specific experience. For series, lead with a realistic collection of finished projects. Use 2 to 12 distinct finished works, ideally a workable cadence like one every two months. For milestone, count concrete units toward the chosen result. Use specific, easy-to-read units. Use minutesPerUnit as a conservative estimate of active minutes per completed unit, including setup, at THEIR experience level. count × minutesPerUnit must fit weeklyMinutes × 44. For walking allow at least 12 min/km or 20 min/mile. Shrink the size of each project if necessary. For a single finish, vary the scope of the deliverable. No generic "make something", "practice", "do more" or "sessions". Keep activity, unit and finish under 40 characters.
 For skill and work_skill name the exact skill or concrete application in every target. Use the requested focus.role to choose examples, never generic "skill projects". Use plural countable units for totals above one. Each target must include a specific keyword from focus.application. Name the output or situation, not a tool followed by projects, sessions, exercises or case studies. For example, for a teacher using Excel to spot gaps in quiz results, count independently analyzed quiz reports. A number of undifferentiated practice projects does not demonstrate a capability. Measure real uses or finished deliverables.`;
 
+function eligibleTarget(req: DiscoveryRequest, g: Goal) {
+  const { vision, focus } = req;
+  if (!validGoal(g, req.minutesPerWeek ?? 0)) return false;
+  if (
+    vision &&
+    g.kind !== (vision.kind === 'practice' ? 'weeks' : vision.kind === 'single' ? 'once' : 'total')
+  )
+    return false;
+  if (g.kind === 'total') {
+    if (
+      (vision && !g.minutesPerUnit) ||
+      (vision?.kind === 'series' && (g.count < 2 || g.count > 12)) ||
+      /(?:^| )(weeks?|days?|hours?|minutes?|sessions?|attempts?|times?|things?|wins?)$/.test(
+        normalize(g.unit),
+      )
+    )
+      return false;
+  } else if (!concrete(g.kind === 'weeks' ? g.activity : g.finish)) return false;
+  if (!focus || focus.kind === 'activity') return true;
+  const text = g.kind === 'weeks' ? g.activity : g.kind === 'total' ? g.unit : g.finish;
+  return (
+    mentions(text, focus.application) &&
+    !/^(?:(?:a|small|practical|useful|work|different|new) )*skills?(?: projects?)?$/.test(normalize(text))
+  );
+}
+
 export function offerGoal(req: DiscoveryRequest, offer: z.infer<typeof goalOffer>): TurnResponse {
-  const { reaction } = offer;
   const estimates = offer.targets.map((g) => costed(req, g));
-  // One overambitious alternative shouldn't spoil two usable choices.
-  const focus = req.focus;
-  const targets = req.vision
-    ? estimates.filter((g) => {
-        if (!validGoal(g, req.minutesPerWeek ?? 0)) return false;
-        if (!focus || focus.kind === 'activity') return true;
-        const text = g.kind === 'weeks' ? g.activity : g.kind === 'total' ? g.unit : g.finish;
-        return (
-          mentions(text, focus.application) &&
-          !/^(?:(?:a|small|practical|useful|work|different|new) )*skills?(?: projects?)?$/.test(
-            normalize(text),
-          )
-        );
-      })
-    : estimates;
+  const targets: Goal[] = [];
+  function keep(g: Goal) {
+    if (!eligibleTarget(req, g) || targets.some((t) => normalize(goalLabel(t)) === normalize(goalLabel(g))))
+      return;
+    targets.push(g);
+  }
+  estimates.forEach(keep);
+  // Keep good options even when the model duplicates a suggestion. If the
+  // whole set exceeds the available time, scale only the quantity, then
+  // recheck the activity, effort, vision and skill exactly as for a new offer.
+  const budget = req.minutesPerWeek;
+  if (req.guided && req.vision && budget && !targets.length) {
+    for (const g of estimates) {
+      if (g.kind === 'weeks') {
+        const sessions = Math.min(g.sessions, Math.max(1, Math.floor(budget / g.minutes)));
+        keep({ ...g, sessions, minutes: Math.min(g.minutes, budget) });
+      } else if (g.kind === 'total' && g.minutesPerUnit) {
+        keep({
+          ...g,
+          count: Math.min(g.count, capacity(g, budget), req.vision.kind === 'series' ? 12 : 1000000),
+        });
+      }
+    }
+  }
+  if (req.guided && req.vision && budget && targets.length === 1) {
+    keep(adjustGoal(targets[0], 'easier', budget, req.vision));
+    if (targets.length === 1) keep(adjustGoal(targets[0], 'bigger', budget, req.vision));
+  }
+  const repaired = targets.some((t) => !estimates.some((g) => goalLabel(g) === goalLabel(t)));
+  const reaction = repaired ? 'I’ve adjusted the choices to fit your week.' : offer.reaction;
   const question =
     req.vision?.kind === 'series'
       ? 'How many would you love to finish this year?'
@@ -330,27 +370,9 @@ export function offerGoal(req: DiscoveryRequest, offer: z.infer<typeof goalOffer
   const options = targets.map(goalLabel);
   if (
     targets.length < 2 ||
+    (!req.vision && targets.length !== estimates.length) ||
     !question.endsWith('?') ||
-    (req.vision &&
-      targets.some(
-        (g) =>
-          g.kind !==
-          (req.vision?.kind === 'practice' ? 'weeks' : req.vision?.kind === 'single' ? 'once' : 'total'),
-      )) ||
     (req.vision?.kind !== 'single' && targets.filter((g) => g.kind === 'once').length > 1) ||
-    targets.some((g) =>
-      g.kind === 'weeks'
-        ? !concrete(g.activity)
-        : g.kind === 'total'
-          ? (!!req.vision && !g.minutesPerUnit) ||
-            (req.vision?.kind === 'series' && (g.count < 2 || g.count > 12)) ||
-            /(?:^| )(weeks?|days?|hours?|minutes?|sessions?|attempts?|times?|things?|wins?)$/.test(
-              normalize(g.unit),
-            )
-          : !concrete(g.finish),
-    ) ||
-    targets.some((g) => !validGoal(g, req.minutesPerWeek ?? 0)) ||
-    new Set(options.map(normalize)).size !== options.length ||
     req.answers.some((a) => normalize(a.question) === normalize(question))
   ) {
     throw new Error('Invalid target choices');
@@ -511,7 +533,7 @@ export async function discover(req: DiscoveryRequest, store: QuotaStore): Promis
       maxTokens: 750,
       validate: (r) => offerGoal(req, r),
       retryFeedback: () =>
-        '\nUse 3 different attainable targets. Include a concrete word from focus.application in EVERY unit or activity for skill goals. Reduce quantity or project size. Check every weekly product and every annual effort estimate, with at least 12 minutes per walking km.',
+        '\nUse 3 different attainable targets. Use a specific verb and object for practice. For cumulative results use distinct completed units. Never end the unit with sessions, days, weeks, attempts, times, hours, minutes, things or wins. Use a concrete result instead. Include a concrete word from focus.application in EVERY unit or activity for skill goals. Reduce quantity or project size. Check every weekly product and every annual effort estimate, with at least 12 minutes per walking km.',
     });
   }
   const available = agenda(req);

@@ -99,6 +99,7 @@ function validationFailure(error: unknown) {
     'Unrelated vision': 'focus_vision',
     'Ungrounded skill': 'skill_plan',
     'Invalid goal dose': 'goal_dose',
+    'Invalid target choices': 'target_choices',
     'Invalid plan result': 'invalid_plan_result',
     'Invalid question order': 'question_order',
     'Repeated question': 'repeated_question',
